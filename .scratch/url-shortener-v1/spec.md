@@ -1,0 +1,248 @@
+# Spec: URL Shortener v1
+
+Status: ready-for-agent
+
+## Problem Statement
+
+People want to share long URLs in places where length matters or looks bad (chat, social posts, slides). They want a short URL that sends anyone who opens it on to the original page. People who create many Short Links also want to see which ones get used and how often, and to remove links they no longer want.
+
+The person building this project also wants it to show real backend skills: a hot redirect path that holds up under load, buffered analytics, background jobs, rate limiting and token-based auth. The whole thing must be buildable in 3-4 working days.
+
+## Solution
+
+A web service where any Creator pastes a Destination URL and gets back a Short Link with a 7-character Short Code.
+
+- Visitors who open a Short Link get a 302 redirect to the Destination URL, served from a Redis cache when possible.
+- Every Click is counted in Redis and flushed to Postgres every 60 seconds by Celery.
+- Anonymous Creators need no Account. Their Short Links expire 10 days after creation.
+- Creators who sign in to an Account get Short Links that never expire. They can list their Short Links, see each one's Click Count, and delete them.
+- Every endpoint is rate limited.
+
+It ships in three phases:
+1. A FastAPI backend, tested through Swagger.
+2. A React dashboard.
+3. Deployment: the React app on Vercel, and the backend on Render behind Vercel rewrites.
+
+## User Stories
+
+### Creating Short Links
+
+1. As an anonymous Creator, I want to paste a Destination URL and get a Short Link, so that I can share a short URL without signing up.
+2. As an anonymous Creator, I want to see when my Short Link will expire, so that I know how long I can share it.
+3. As an Account holder, I want to create Short Links while signed in, so that they are tied to my Account and never expire.
+4. As a Creator, I want each new Short Link to get a new Short Code even if I (or someone else) already shortened the same Destination URL, so that Click Counts are never mixed between Short Links.
+5. As a Creator, I want the Short Code to look random, so that people cannot guess other Short Links by counting.
+6. As a Creator, I want Short Codes to be exactly 7 characters, so that Short Links are short and look consistent.
+7. As a Creator, I want a clear error if my Destination URL is not http or https, so that I don't create a broken or dangerous link (javascript:, data:, file:).
+8. As a Creator, I want a clear error if my Destination URL points at this service's own domain, so that Short Links cannot loop to other Short Links.
+9. As a Creator, I want a clear error if my Destination URL is longer than 2048 characters, so that I know why it was rejected.
+10. As a Creator, I want a clear error if I send an empty or malformed URL, so that I can fix my input.
+11. As a Creator, I want the full Short Link URL in the response (not only the Short Code), so that I can copy and share it directly.
+
+### Visiting Short Links
+
+12. As a Visitor, I want opening a Short Link to send me to its Destination URL, so that I reach the page I wanted.
+13. As a Visitor, I want the redirect to be fast, so that the Short Link doesn't feel slower than the real URL.
+14. As a Visitor, I never want to be asked to sign in when I open a Short Link, so that sharing works for everyone.
+15. As a Visitor, I want a "410 Gone" response when a Short Link has expired, so that I know it existed but is no longer active.
+16. As a Visitor, I want a "404 Not Found" response for a Short Code that never existed, so that I know the link is wrong.
+17. As a Visitor, I want an expired Short Link to stop working at its exact Expiry, even if cleanup has not run yet, so that Expiry is reliable.
+18. As a Creator, I want every Click counted, including repeat Clicks from the same browser, so that my Click Count is accurate (hence 302, not 301).
+
+### Click Counts
+
+19. As an Account holder, I want to see the total Click Count for each of my Short Links, so that I know which ones are being used.
+20. As an Account holder, I want the Click Count to include Clicks from the last few seconds, so that the number is current and not up to a minute behind.
+21. As an Account holder, I want only me to see my Click Counts, so that my usage data stays private.
+22. As an anonymous Creator, I accept that I cannot see Click Counts, so that the anonymous flow stays simple.
+
+### Managing Short Links
+
+23. As an Account holder, I want to list all my Short Links with their Destination URL, Short Link URL, creation time and Click Count, so that I can manage them in one place.
+24. As an Account holder, I want to view one of my Short Links in detail, so that I can check its Click Count.
+25. As an Account holder, I want to delete one of my Short Links, so that it stops redirecting.
+26. As an Account holder, I want deletion to be accepted right away even though cleanup happens in the background, so that the request doesn't hang.
+27. As an Account holder, I want to get "not found" when I try to view or delete someone else's Short Link, so that other people's Short Links stay private (no hint they exist).
+
+### Accounts and auth
+
+28. As a new Creator, I want to sign up with email and password, so that I can get an Account.
+29. As a new Creator, I want a clear error if my email is already registered, so that I know to log in instead.
+30. As a new Creator, I want my password stored only as a slow hash, so that a database leak doesn't expose it.
+31. As an Account holder, I want to log in with email and password, so that I can reach my dashboard.
+32. As an Account holder, I want to stay logged in for up to 7 days of use without re-entering my password, so that the dashboard is convenient.
+33. As an Account holder, I want my short-lived access token refreshed silently, so that I'm not logged out every 15 minutes.
+34. As an Account holder, I want logout to actually invalidate my refresh token on the server, so that a copied cookie stops working.
+35. As an Account holder, I want a reused, already-rotated refresh token to be rejected, so that a stolen token is detected and blocked.
+36. As an Account holder, I want my refresh token kept in an httpOnly cookie, so that JavaScript (and any XSS bug) cannot read it.
+37. As an Account holder, I want to see who I'm logged in as, so that I know which Account I'm using.
+
+### Abuse protection
+
+38. As the operator, I want every endpoint rate limited, so that no one can hit any endpoint 1,000 times a second.
+39. As the operator, I want anonymous requests limited per IP and signed-in requests limited per Account, so that many people behind one IP aren't punished for each other.
+40. As the operator, I want the real Visitor IP read from the proxy's X-Forwarded-For header, so that rate limiting doesn't treat all traffic as one Vercel IP.
+41. As the operator, I want login limited to 5 attempts per minute, so that password guessing is slow.
+42. As a client who hits a limit, I want a 429 response with a Retry-After header, so that I know when I can try again.
+43. As the operator, I want anonymous shortening limited more tightly than Account shortening, so that spam bots can't flood the database.
+
+### Background work
+
+44. As the operator, I want Click Counts flushed from Redis to Postgres every 60 seconds, so that the redirect path never writes to Postgres.
+45. As the operator, I accept losing at most about 60 seconds of Clicks if Redis crashes, so that the hot path stays cheap (see ADR 0001).
+46. As the operator, I want expired Short Links deleted daily in the background, so that the database doesn't grow forever.
+47. As the operator, I want deleting a Short Link to remove its database row, its cached redirect and its pending Click counter, so that nothing is left behind.
+
+### Dashboard (phase 2)
+
+48. As a Creator, I want a web page to shorten a URL, so that I don't need curl or Swagger.
+49. As an Account holder, I want a dashboard that lists my Short Links with Click Counts, so that I can see everything at a glance.
+50. As an Account holder, I want to delete a Short Link from the dashboard, so that I can manage links without the API.
+51. As an Account holder, I want sign-up, login and logout pages, so that I can use my Account from the browser.
+52. As a Creator, I want a copy button next to a new Short Link, so that sharing is one click.
+
+### Local development and deployment (phases 1 and 3)
+
+53. As the developer, I want one Docker Compose command to start the API, Celery worker, Celery beat, Postgres and Redis, so that local development matches production.
+54. As the developer, I want database migrations, so that the schema changes safely across environments.
+55. As a Visitor, I want Short Links on one clean public domain (the Vercel domain), so that links look trustworthy.
+56. As the developer, I want the frontend, the API and the Short Links all served through one site, so that the refresh-token cookie is first-party and isn't blocked by the browser (see ADR 0004).
+
+## Implementation Decisions
+
+Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Account, Visitor, Click, Click Count, Expiry. Decisions follow ADRs 0001-0004.
+
+### Stack
+- Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, Redis, Celery (worker + beat), React + Vite (TypeScript).
+- The full library list, the folder structure (monorepo `backend/` + `frontend/`, backend grouped by layer) and the quality gates (ruff, mypy, ESLint, tsc) are recorded in `CLAUDE.md`.
+- API uses async database/Redis access (asyncpg, `redis.asyncio`); Celery tasks use sync access (psycopg v3, sync redis).
+- Local development: Docker Compose for the backend (api, worker, beat, postgres, redis) with hot reload; the frontend runs natively with `npm run dev` and a Vite proxy.
+
+### Modules
+
+**Short Code generator** (deep module, pure logic)
+- Interface: given a Destination URL and a counter value, return a 7-character Short Code.
+- Hash the Destination URL concatenated with the counter value (SHA-256), Base62-encode the hash bytes, and keep 7 characters.
+- Base62-encode the bytes *before* truncating, not the hex string.
+- Alphabet: `0-9a-zA-Z`.
+
+**Link service**
+- Creates Short Links: validate the URL, take the next counter value from a Postgres sequence, generate the Short Code, and insert.
+- On a unique-constraint conflict on Short Code, take the next counter value and retry (bounded retries, e.g. 5).
+- Sets Expiry to 10 days after creation for anonymous Short Links, and leaves it null for Account Short Links.
+- Lists Short Links, gets one Short Link, and requests deletion.
+- Ownership check: a Short Link that belongs to another Account (or is anonymous) is treated as not found.
+
+**Redirect handler** (hot path)
+- Look up the Short Code in the Redis cache.
+- On a miss, read Postgres and populate the cache (cache-aside). The cache entry holds the Destination URL and the Expiry.
+- Cache TTL: for Short Links with an Expiry, the TTL ends at the Expiry. Account Short Links have no TTL and rely on eviction.
+- Redis runs with `maxmemory-policy allkeys-lfu`.
+- Compare the current time with the Expiry on every redirect. If expired, return 410.
+- If the Short Code is unknown, return 404. Also cache a short-lived "not found" marker so repeated lookups of bad codes don't hit Postgres.
+- On success: `INCR` the Short Link's Click counter in Redis, then return **302** with `Location`.
+- The redirect handler never writes to Postgres.
+
+**Click counter**
+- Redis key per Short Code, holding the pending (unflushed) Click count.
+- The flush task must take and reset each counter atomically (e.g. `GETDEL` or `RENAME` to a temp key) before adding the value to Postgres, so that no Clicks are lost between the read and the reset.
+- Reading a Click Count returns the Postgres stored count plus the pending Redis count.
+
+**Rate limiter**
+- Sliding window counter in Redis (current + previous window, weighted), applied to every endpoint.
+- Key: Account ID when the request carries a valid access token, otherwise the client IP.
+- The client IP comes from `X-Forwarded-For`, trusted only from the proxy (Uvicorn proxy headers with allowed forwarders configured).
+- Limits per minute:
+
+  | Endpoint group | Limit |
+  |---|---|
+  | redirect | 100 |
+  | shorten (anonymous) | 10 |
+  | shorten (Account) | 30 |
+  | login | 5 |
+  | all other endpoints | 60 |
+
+- When over a limit: 429 with a `Retry-After` header.
+- Limits are configuration, not hard-coded, so tests can lower them.
+
+**Auth** (ADR 0003)
+- Sign-up and login use email + password. Passwords are hashed with argon2 or bcrypt.
+- Access token: JWT, 15 minutes, returned in the response body. The frontend keeps it in memory and sends it as `Authorization: Bearer`.
+- Refresh token: JWT with a unique ID (`jti`), 7 days, set as an httpOnly, Secure, SameSite=Lax cookie scoped to the auth path.
+- Each `jti` is stored in Redis with a TTL equal to the token lifetime.
+- On refresh: check that the `jti` exists, delete it, then issue a new access token and a new refresh token (rotation). A `jti` that isn't in Redis is rejected.
+- Logout deletes the `jti` and clears the cookie.
+
+**Background tasks (Celery)**
+- `flush_click_counts`: every 60 seconds (beat). Moves pending Redis counts into Postgres.
+- `delete_expired_links`: daily (beat). Deletes Short Links whose Expiry has passed, and their Redis cache and counter keys.
+- `delete_link`: queued when an Account deletes a Short Link. Deletes the row, the cache key and the counter key. The Short Link may keep redirecting until this task runs, which is normally a few seconds (an accepted trade-off).
+
+**URL validation**
+- Only the `http` and `https` schemes.
+- Must have a host.
+- The host must not be the service's own public domain (configured).
+- At most 2048 characters.
+
+### Schema
+- **accounts**: id, email (unique, stored lowercase), password_hash, created_at.
+- **links**: id, short_code (unique, not null, 7 chars), destination_url, account_id (nullable FK → accounts), created_at, expires_at (nullable; set only for anonymous), click_count (bigint, default 0; the flushed total).
+- **Postgres sequence**: the counter used as hash input for Short Code generation.
+
+### API contract
+
+All endpoints are under `/api` except the redirect.
+
+| Method | Path | Auth | Success | Errors |
+|---|---|---|---|---|
+| POST | `/api/links` `{ url }` | optional | 201 `{ short_code, short_url, destination_url, created_at, expires_at }` | 422 validation, 429 |
+| GET | `/api/links` | required | 200 list of `{ short_code, short_url, destination_url, created_at, click_count }` | 401 |
+| GET | `/api/links/{short_code}` | required, owner | 200 same shape | 401, 404 |
+| DELETE | `/api/links/{short_code}` | required, owner | 202 Accepted | 401, 404 |
+| POST | `/api/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie | 409 email taken, 422 |
+| POST | `/api/auth/login` `{ email, password }` | — | 200, plus access token and refresh cookie | 401, 429 |
+| POST | `/api/auth/refresh` | refresh cookie | 200 new access token, rotated cookie | 401 |
+| POST | `/api/auth/logout` | refresh cookie | 204 | — |
+| GET | `/api/auth/me` | required | 200 `{ email, created_at }` | 401 |
+| GET | `/{short_code}` | — | 302 `Location` | 404, 410, 429 |
+
+### Deployment topology (ADR 0004)
+- React app on Vercel. FastAPI, Celery worker, Celery beat, Postgres and Redis on Render.
+- Vercel rewrites forward `/api/*` and `/{short_code}` to Render.
+- The public base URL used in `short_url` is the Vercel domain. It is configuration.
+
+### Build order
+1. Backend, verified through Swagger.
+2. React dashboard.
+3. Deployment.
+
+## Testing Decisions
+
+- **Good tests check external behavior only**: HTTP status codes, response bodies and headers, and what a later request observes. They never assert on Redis key names, SQL rows or internal function calls. Internals can then be refactored freely.
+- **Seam 1, the HTTP API (main seam)**: pytest with an async HTTP client against the FastAPI app, using real Postgres and real Redis from Docker Compose (no mocks). It covers shortening, validation, redirect (302/404/410), Click Counts, listing, ownership, deletion, sign-up/login/refresh/logout/rotation and reuse rejection, rate limiting (with lowered limits from configuration), and the 429 + Retry-After response.
+- **Seam 2, Celery task functions**: tests call `flush_click_counts`, `delete_expired_links` and `delete_link` directly as plain functions (no worker, no beat), then check the effect through Seam 1. Examples: Click Count unchanged after a flush; an expired Short Link returns 404 after cleanup; a deleted Short Link returns 404.
+- **Clock control**: a time-freezing library (`time-machine`) moves "now" forward to test the 10-day Expiry, the 15-minute access token and the 7-day refresh token, with no clock seam added to the code.
+- **Short Code collision path**: tested through Seam 1 by forcing a conflict (e.g. pre-inserting the code the next counter value would produce, or patching the generator) and asserting that creation still succeeds with a different Short Code.
+- **Isolation**: each test gets a clean database and a flushed Redis.
+- **Prior art**: none. This is a new repo, so these tests set the pattern.
+- **Frontend**: no automated tests in v1. It is checked by hand.
+
+## Out of Scope
+
+- Custom Short Codes (removed during design).
+- Editing a Short Link's Destination URL.
+- Detailed analytics (clicks over time, referrer, country, device). Only the total Click Count is in scope.
+- Moving anonymous Short Links to an Account after sign-up.
+- Email verification, password reset, OAuth/social login.
+- Malicious-URL checks (e.g. Google Safe Browsing).
+- Zero-loss Click counting (Redis persistence or a durable queue).
+- Multiple backend instances or horizontal scaling.
+- Automated frontend tests and CI pipelines.
+- Custom domains.
+
+## Further Notes
+
+- The time budget is 3-4 days at about 6-7 hours/day. Prefer the simplest implementation that meets each decision.
+- The build order puts deployment last, so cookie, proxy and real-IP behavior (ADR 0004) is first exercised on the final day. Leave time for it.
+- Render background workers (Celery worker and beat) may not be on the free tier. Check pricing at deploy time.
+- `docs/current_idea.md` is an early draft and is superseded by this spec, `CONTEXT.md` and `docs/adr/`.

@@ -1,0 +1,40 @@
+# Secrets — never commit. Commit .env.example instead.
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+.vercel/
+
+# Playwright output
+test-results/
+playwright-report/
+playwright/.cache/
+
+# Claude Code: share project settings, keep personal ones local
+.claude/settings.local.json
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Logs
+*.log
