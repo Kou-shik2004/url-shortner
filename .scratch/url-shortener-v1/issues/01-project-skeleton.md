@@ -6,17 +6,17 @@
 
 **Status:** ready-for-agent
 
-- [ ] One Compose command brings up api, worker, beat, postgres and redis; all stay running
-- [ ] `GET /api/health` returns 200 with Postgres and Redis status
-- [ ] Swagger UI is served at `/docs`
-- [ ] Alembic migrations run on startup (or by one documented command)
-- [ ] Celery worker connects to Redis and can run a trivial task
-- [ ] pytest runs inside Compose against real Postgres + Redis, with per-test isolation
-- [ ] Settings (DB URL, Redis URL, public base URL, rate limits, token secrets) come from environment variables
-- [ ] Folder structure, libraries and tooling follow the "Project structure" and "Stack and tooling" sections of `CLAUDE.md`
-- [ ] `backend/` is bind-mounted and the API reloads on file save
-- [ ] ruff and mypy are configured and pass on the skeleton
-- [ ] `.gitignore` and `.env.example` exist; `.env` is not committed
+- [x] One Compose command brings up api, worker, beat, postgres and redis; all stay running
+- [x] `GET /api/health` returns 200 with Postgres and Redis status
+- [x] Swagger UI is served at `/docs`
+- [x] Alembic migrations run on startup (or by one documented command)
+- [x] Celery worker connects to Redis and can run a trivial task
+- [x] pytest runs inside Compose against real Postgres + Redis, with per-test isolation
+- [x] Settings (DB URL, Redis URL, public base URL, rate limits, token secrets) come from environment variables
+- [x] Folder structure, libraries and tooling follow `docs/project-structure.md`
+- [x] `backend/` is bind-mounted and the API reloads on file save
+- [x] ruff and mypy are configured and pass on the skeleton
+- [x] `.gitignore` and `.env.example` exist; `.env` is not committed
 
 ## Agent verifies
 - `ruff check`, `ruff format --check` and `mypy` pass.
@@ -30,4 +30,4 @@
 - Stop Redis (`docker compose stop redis`), call health again, and see it report Redis as down. Start Redis again.
 - Run the test command yourself and see it pass.
 - Edit the health endpoint's response text, save, and call it again without restarting anything: the change shows up (hot reload works).
-- Compare the folder tree with the "Project structure" section in `CLAUDE.md`.
+- Compare the folder tree with the "Project structure" section in `docs/project-structure.md`.

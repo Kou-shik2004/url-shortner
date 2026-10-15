@@ -1,0 +1,31 @@
+# URL Shortener
+
+Turns long URLs into 7-character Short Links. FastAPI + Celery backend, React frontend.
+See `.scratch/url-shortener-v1/spec.md` for the spec and `docs/project-structure.md` for the layout.
+
+## Backend (Docker Compose)
+
+```sh
+cp .env.example .env
+docker compose up -d --build      # api, worker, beat, postgres, redis
+```
+
+- Swagger UI: http://localhost:8000/docs
+- Health: http://localhost:8000/api/health
+- Migrations run when the `api` container starts. To run them by hand:
+  `docker compose exec api alembic upgrade head`
+- `backend/` is bind-mounted and the API reloads on save. Restart Celery after task changes:
+  `docker compose restart worker beat`
+
+## Tests and checks
+
+Tests run inside the `api` container against real Postgres and Redis. They use a separate
+database (`url_shortener_test`) and Redis db 1, so they never touch dev data. The test database is
+created only when the Postgres volume is first made; on an older volume run `docker compose down -v` once.
+
+```sh
+docker compose exec api pytest
+docker compose exec api ruff check .
+docker compose exec api ruff format --check .
+docker compose exec api mypy .
+```

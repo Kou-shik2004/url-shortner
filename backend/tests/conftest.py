@@ -1,0 +1,40 @@
+import os
+
+# Point the app at the test database and test Redis db before any app module reads settings.
+os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+os.environ["REDIS_URL"] = os.environ["TEST_REDIS_URL"]
+
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+
+from app.core.db import engine
+from app.core.redis import redis
+from app.main import app
+from app.models import Base
+
+
+@pytest.fixture(scope="session", autouse=True)
+def migrated_database() -> Iterator[None]:
+    command.upgrade(Config(str(Path(__file__).parent.parent / "alembic.ini")), "head")
+    yield
+
+
+@pytest.fixture(autouse=True)
+async def clean_state() -> None:
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    if tables:  # TRUNCATE with an empty table list is a syntax error
+        async with engine.begin() as conn:
+            await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    await redis.flushdb()
+
+
+@pytest.fixture
+async def client() -> AsyncIterator[AsyncClient]:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        yield client
