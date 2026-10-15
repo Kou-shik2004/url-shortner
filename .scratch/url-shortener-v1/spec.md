@@ -114,7 +114,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 
 ### Stack
 - Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, Redis, Celery (worker + beat), React + Vite (TypeScript).
-- The full library list, the folder structure (monorepo `backend/` + `frontend/`, backend grouped by layer) and the quality gates (ruff, mypy, ESLint, tsc) are recorded in `CLAUDE.md`.
+- The full library list, the folder structure (monorepo `backend/` + `frontend/`, backend grouped by layer) and the quality gates (ruff, mypy, ESLint, tsc) are recorded in `docs/project-structure.md`.
 - API uses async database/Redis access (asyncpg, `redis.asyncio`); Celery tasks use sync access (psycopg v3, sync redis).
 - Local development: Docker Compose for the backend (api, worker, beat, postgres, redis) with hot reload; the frontend runs natively with `npm run dev` and a Vite proxy.
 
