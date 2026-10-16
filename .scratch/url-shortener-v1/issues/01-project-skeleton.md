@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] One Compose command brings up api, worker, beat, postgres and redis; all stay running
 - [x] `GET /api/health` returns 200 with Postgres and Redis status
