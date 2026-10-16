@@ -1,10 +1,12 @@
 # backend/tests/test_links.py
 # HTTP tests for POST /api/v1/urls: success, validation errors and collision retry.
+from datetime import datetime
+
 import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings
-from app.services import short_code
+from app.services import links, short_code
 
 URL = "https://example.com/some/long/path"
 
@@ -17,8 +19,8 @@ async def test_shorten_returns_short_link(client: AsyncClient) -> None:
     assert len(body["short_code"]) == 7
     assert body["short_url"] == f"{settings.public_base_url.rstrip('/')}/{body['short_code']}"
     assert body["destination_url"] == URL
-    assert body["created_at"]
-    assert body["expires_at"] is None
+    created_at = datetime.fromisoformat(body["created_at"])
+    assert datetime.fromisoformat(body["expires_at"]) == created_at + links.ANONYMOUS_LIFETIME
 
 
 async def test_same_destination_url_gets_different_short_codes(client: AsyncClient) -> None:

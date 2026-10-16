@@ -4,12 +4,12 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `expires_at` column added by migration
-- [ ] Anonymous `POST /api/v1/urls` response has `expires_at` = created_at + 10 days
-- [ ] Redirect just before Expiry → 302; at/after Expiry → 410
-- [ ] Unknown Short Code is still 404 (410 only for links that existed)
+- [x] `expires_at` column added by migration
+- [x] Anonymous `POST /api/v1/urls` response has `expires_at` = created_at + 10 days
+- [x] Redirect just before Expiry → 302; at/after Expiry → 410
+- [x] Unknown Short Code is still 404 (410 only for links that existed)
 
 ## Agent verifies
 - Integration tests using `time-machine`: create a link, move to 9 days 23:59 → 302; move to 10 days → 410.

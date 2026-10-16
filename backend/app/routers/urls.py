@@ -24,5 +24,5 @@ async def create_link(body: LinkCreate, session: SessionDep) -> LinkResponse:
         short_url=f"{settings.public_base_url.rstrip('/')}/{link.short_code}",
         destination_url=link.destination_url,
         created_at=link.created_at,
-        expires_at=None,  # Expiry arrives in ticket 03
+        expires_at=link.expires_at,
     )

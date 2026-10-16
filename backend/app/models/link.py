@@ -19,3 +19,5 @@ class Link(Base):
     short_code: Mapped[str] = mapped_column(String(7), primary_key=True)
     destination_url: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Expiry: set only for anonymous Short Links, null means it never expires.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
