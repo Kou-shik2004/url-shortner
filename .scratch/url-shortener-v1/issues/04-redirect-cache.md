@@ -1,17 +1,19 @@
 # 04: Redirect cache
 
-**What to build:** The redirect stops hitting Postgres for popular Short Links. Cache-aside: look up the Short Code in the cache Redis (a new `redis-cache` Compose service, `CACHE_REDIS_URL`, ADR 0005); on a miss, read Postgres and store {Destination URL, Expiry}. For Short Links with an Expiry, the cache key's TTL ends at the Expiry; Account Short Links have no TTL and rely on eviction. Unknown Short Codes store a short-lived "not found" marker (e.g. 60s) so bots probing random codes don't hit Postgres. The cache Redis has a maxmemory limit and `allkeys-lfu` eviction; the main Redis keeps `noeviction`. Visitor-visible behavior (302/404/410) is unchanged.
+**What to build:** Repeat redirects stop hitting Postgres. Every Short Link is cached until the cache Redis is full; then `allkeys-lfu` drops the least used ones. Cache-aside: look up the Short Code in the cache Redis (a new `redis-cache` Compose service, `CACHE_REDIS_URL`, ADR 0005); on a miss, read Postgres and store {Destination URL, Expiry}. For Short Links with an Expiry, the cache key's TTL ends at the Expiry; Account Short Links have no TTL and rely on eviction. Unknown Short Codes store a short-lived "not found" marker (e.g. 60s) so bots probing random codes don't hit Postgres. The cache Redis has a maxmemory limit and `allkeys-lfu` eviction; the main Redis keeps `noeviction`. Visitor-visible behavior (302/404/410) is unchanged. Redirect lookups are logged (`cache hit`, `cache miss -> Postgres lookup`) so the logs show Redis vs Postgres. The Short Code path parameter is validated by Pydantic (7 characters of `0-9a-zA-Z`); a malformed code is 422, a well-formed unknown code is 404.
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Second redirect for the same Short Code is served without a Postgres query
-- [ ] Cached entry carries the Expiry; an expired link returns 410 even if served from cache
-- [ ] Cache TTL ≤ time left until Expiry for anonymous links
-- [ ] Repeated requests for an unknown code within the marker TTL don't query Postgres
-- [ ] `redis-cache` service runs with a maxmemory limit and `allkeys-lfu` (Compose config); `CACHE_REDIS_URL` / `TEST_CACHE_REDIS_URL` in `.env.example`; tests flush it per test too; README lists the new service
-- [ ] If the cache Redis is down, the redirect falls back to Postgres (degraded, not broken)
+- [x] Second redirect for the same Short Code is served without a Postgres query
+- [x] Cached entry carries the Expiry; an expired link returns 410 even if served from cache
+- [x] Cache TTL ≤ time left until Expiry for anonymous links
+- [x] Repeated requests for an unknown code within the marker TTL don't query Postgres
+- [x] `redis-cache` service runs with a maxmemory limit and `allkeys-lfu` (Compose config); `CACHE_REDIS_URL` / `TEST_CACHE_REDIS_URL` in `.env.example`; tests flush it per test too; README lists the new service
+- [x] If the cache Redis is down, the redirect falls back to Postgres (degraded, not broken)
+- [x] Malformed Short Code → 422 (Swagger shows the error); well-formed unknown code → 404
+- [x] Each redirect logs `cache hit`, `cache hit (not-found marker)` or `cache miss -> Postgres lookup`; a down cache Redis logs a warning
 
 ## Agent verifies
 - All 02/03 redirect tests still pass unchanged (behavior preserved).

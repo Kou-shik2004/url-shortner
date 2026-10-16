@@ -4,9 +4,10 @@ from datetime import datetime
 from typing import Annotated
 from urllib.parse import urlparse
 
-from pydantic import AfterValidator, AnyUrl, BaseModel, UrlConstraints
+from pydantic import AfterValidator, AnyUrl, BaseModel, StringConstraints, UrlConstraints
 
 from app.core.config import settings
+from app.services.short_code import ALPHABET, LENGTH
 
 
 # Stops a Short Link from pointing at this service, which could loop forever.
@@ -22,6 +23,9 @@ DestinationUrl = Annotated[
     UrlConstraints(max_length=2048, allowed_schemes=["http", "https"], host_required=True),
     AfterValidator(_reject_own_domain),
 ]
+
+# Exactly LENGTH characters from the Short Code alphabet; anything else is rejected with 422.
+ShortCode = Annotated[str, StringConstraints(pattern=rf"^[{ALPHABET}]{{{LENGTH}}}$")]
 
 
 class LinkCreate(BaseModel):

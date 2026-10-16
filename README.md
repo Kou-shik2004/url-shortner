@@ -7,22 +7,24 @@ See `.scratch/url-shortener-v1/spec.md` for the spec and `docs/project-structure
 
 ```sh
 cp .env.example .env
-docker compose up -d --build      # api, worker, beat, postgres, redis
+docker compose up -d --build      # api, worker, beat, postgres, redis, redis-cache
 # From the host: Postgres is on localhost:5432 (user/password/db: shortener/shortener/url_shortener),
-# Redis is on localhost:6379. Connect a GUI such as TablePlus or RedisInsight.
+# main Redis is on localhost:6379, cache Redis on localhost:6380. Connect a GUI such as TablePlus or RedisInsight.
 ```
 
 - Swagger UI: http://localhost:8000/docs
 - Health: http://localhost:8000/api/v1/health
 - Migrations run when the `api` container starts. To run them by hand:
   `docker compose exec api alembic upgrade head`
+- Redirect lookups are logged: `docker compose logs -f api` shows `cache hit` or `cache miss -> Postgres lookup`
+  for every redirect. The cache Redis (`redis-cache`) is separate from the main Redis (Celery, counters).
 - `backend/` is bind-mounted and the API reloads on save. Restart Celery after task changes:
   `docker compose restart worker beat`
 
 ## Tests and checks
 
 Tests run inside the `api` container against real Postgres and Redis. They use a separate
-database (`url_shortener_test`) and Redis db 1, so they never touch dev data. The test database is
+database (`url_shortener_test`) and Redis db 1 on both Redis instances, so they never touch dev data. The test database is
 created only when the Postgres volume is first made; on an older volume run `docker compose down -v` once.
 
 ```sh

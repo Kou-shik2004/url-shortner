@@ -9,7 +9,7 @@ Monorepo: `backend/` (FastAPI + Celery) and `frontend/` (React + Vite) side by s
 ```
 url-shortner/
 ├── CLAUDE.md  CONTEXT.md  README.md
-├── docker-compose.yml        # api, worker, beat, postgres, redis (main); redis-cache added in ticket 04 (ADR 0005)
+├── docker-compose.yml        # api, worker, beat, postgres, redis (main), redis-cache (ADR 0005)
 ├── .env.example
 ├── .github/     workflows/ (backend.yml; frontend.yml added in ticket 11)
 ├── docker/      postgres/ (init script that creates the test database)

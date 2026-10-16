@@ -1,23 +1,27 @@
 # backend/app/main.py
 # Creates the FastAPI app, registers the routers and closes connections on shutdown.
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.core.db import engine
-from app.core.redis import redis
+from app.core.redis import cache_redis, redis
 from app.routers import health, redirect, urls
 
 API_PREFIX = "/api/v1"
 
+# Uvicorn only configures its own loggers; without this, our `app.*` INFO logs would print nothing.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-    # Nothing to do at startup. After `yield` (on shutdown) close the DB pool and Redis client.
-    yield
-    await engine.dispose()
+    yield  # startup ends here and app starts serving requests
+    await engine.dispose()  # runs at shutdown to close the DB connection pool , closes everything
     await redis.aclose()
+    await cache_redis.aclose()
 
 
 def create_app() -> FastAPI:

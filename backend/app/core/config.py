@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     # Plain postgresql:// URL; the driver-specific URLs below are derived from it.
     database_url: str
     redis_url: str
+    # Separate Redis instance for the redirect cache (ADR 0005).
+    cache_redis_url: str
     public_base_url: str
     jwt_secret: str
 

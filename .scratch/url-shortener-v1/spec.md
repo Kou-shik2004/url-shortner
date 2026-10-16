@@ -138,6 +138,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 - On a miss, read Postgres and populate the cache (cache-aside). The cache entry holds the Destination URL and the Expiry.
 - Cache TTL: for Short Links with an Expiry, the TTL ends at the Expiry. Account Short Links have no TTL and rely on eviction.
 - The cache Redis has a `maxmemory` limit and `maxmemory-policy allkeys-lfu`. It holds only cache entries and "not found" markers. Everything else (Click counters, Celery queue, rate limits, refresh token IDs) lives in the main Redis with `noeviction` (ADR 0005, decided during ticket 01).
+- Validate the Short Code with Pydantic first: exactly 7 characters from `0-9a-zA-Z`, otherwise 422 (a well-formed code that does not exist is 404). Malformed codes never reach the cache or Postgres.
 - Compare the current time with the Expiry on every redirect. If expired, return 410.
 - If the Short Code is unknown, return 404. Also cache a short-lived "not found" marker so repeated lookups of bad codes don't hit Postgres.
 - On success: `INCR` the Short Link's Click counter in Redis, then return **302** with `Location`.
@@ -205,7 +206,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 | POST | `/api/v1/auth/logout` | refresh cookie | 204 | — |
 | GET | `/api/v1/auth/me` | required | 200 `{ email, created_at }` | 401 |
 | GET | `/api/v1/health` | — | 200 `{ postgres, redis }`, each `"ok"` or `"down"` | 503 same body when either is down |
-| GET | `/api/v1/urls/{short_code}` | — | 302 `Location` | 404, 410, 429 |
+| GET | `/api/v1/urls/{short_code}` | — | 302 `Location` | 404, 410, 422 malformed Short Code, 429 |
 
 ### Deployment topology (ADR 0004)
 - React app on Vercel. FastAPI, Celery worker, Celery beat, Postgres and two Redis (Key Value) instances on Render.

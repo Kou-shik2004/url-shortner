@@ -8,6 +8,8 @@ x-backend: &backend
       condition: service_healthy
     redis:
       condition: service_healthy
+    redis-cache:
+      condition: service_healthy
 
 services:
   api:
@@ -46,12 +48,24 @@ services:
   redis:
     image: redis:8
     # Main Redis: Click counters, Celery queue, rate limits, refresh tokens. Never evict (ADR 0005).
-    # The redirect cache gets its own redis-cache service in ticket 04.
     command: redis-server --maxmemory-policy noeviction
     # Published on localhost only, so RedisInsight on the host can connect.
     ports:
       - "127.0.0.1:6379:6379"
     # Same timing as postgres above.
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  redis-cache:
+    image: redis:8
+    # Redirect cache only (ADR 0005). Least-frequently-used keys are dropped when memory is full.
+    # 64mb is a local placeholder; size it after load testing.
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lfu
+    # Host port 6380, because 6379 is the main Redis.
+    ports:
+      - "127.0.0.1:6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
