@@ -103,14 +103,14 @@ It ships in three phases:
 
 ### Local development and deployment (phases 1 and 3)
 
-53. As the developer, I want one Docker Compose command to start the API, Celery worker, Celery beat, Postgres and both Redis instances (main and cache), so that local development matches production.
+53. As the developer, I want one Docker Compose command to start the API, Celery worker, Celery beat, Postgres and both Redis instances (main and cache; the cache instance is added in ticket 04), so that local development matches production.
 54. As the developer, I want database migrations, so that the schema changes safely across environments.
 55. As a Visitor, I want Short Links on one clean public domain (the Vercel domain), so that links look trustworthy.
 56. As the developer, I want the frontend, the API and the Short Links all served through one site, so that the refresh-token cookie is first-party and isn't blocked by the browser (see ADR 0004).
 
 ## Implementation Decisions
 
-Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Account, Visitor, Click, Click Count, Expiry. Decisions follow ADRs 0001-0004.
+Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Account, Visitor, Click, Click Count, Expiry. Decisions follow ADRs 0001-0005.
 
 ### Stack
 - Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, two Redis instances (main and cache, ADR 0005), Celery (worker + beat), React + Vite (TypeScript).
@@ -204,6 +204,7 @@ All endpoints are under `/api` except the redirect.
 | POST | `/api/auth/refresh` | refresh cookie | 200 new access token, rotated cookie | 401 |
 | POST | `/api/auth/logout` | refresh cookie | 204 | — |
 | GET | `/api/auth/me` | required | 200 `{ email, created_at }` | 401 |
+| GET | `/api/health` | — | 200 `{ postgres, redis }`, each `"ok"` or `"down"` | 503 same body when either is down |
 | GET | `/{short_code}` | — | 302 `Location` | 404, 410, 429 |
 
 ### Deployment topology (ADR 0004)

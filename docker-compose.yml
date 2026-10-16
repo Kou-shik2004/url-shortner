@@ -22,6 +22,7 @@ services:
 
   beat:
     <<: *backend
+    # Schedule state file in /tmp so it is not written into the bind-mounted backend/ folder.
     command: celery -A app.core.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
 
   postgres:
