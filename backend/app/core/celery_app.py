@@ -1,3 +1,5 @@
+# backend/app/core/celery_app.py
+# Celery app (broker, task discovery and beat schedule) used by the worker and beat.
 from celery import Celery
 
 from app.core.config import settings

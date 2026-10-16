@@ -1,6 +1,6 @@
 # All traffic goes through Vercel rewrites to the Render backend
 
-The React app is hosted on Vercel and the FastAPI backend (plus Celery, Postgres, Redis) on Render. Vercel rewrites forward `/api/*` and `/{short_code}` to Render, so the browser only ever sees one site. This keeps the refresh-token cookie first-party (cross-site cookies are increasingly blocked) and gives Short Links one clean public domain.
+The React app is hosted on Vercel and the FastAPI backend (plus Celery, Postgres, Redis) on Render. Vercel rewrites forward `/api/*` to Render, and `/:short_code` to the backend redirect route `/api/v1/urls/:short_code`, so the browser only ever sees one site. This keeps the refresh-token cookie first-party (cross-site cookies are increasingly blocked) and gives Short Links one clean public domain.
 
 ## Consequences
 

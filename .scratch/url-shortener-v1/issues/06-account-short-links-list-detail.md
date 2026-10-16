@@ -7,10 +7,10 @@
 **Status:** ready-for-agent
 
 - [ ] `account_id` (nullable FK) and `click_count` (default 0) columns via migration
-- [ ] `POST /api/links` with a valid Bearer token → Short Link owned by the Account, `expires_at` null
+- [ ] `POST /api/v1/urls` with a valid Bearer token → Short Link owned by the Account, `expires_at` null
 - [ ] Same request without a token still creates an anonymous, expiring link (02/03 unchanged)
-- [ ] `GET /api/links` → only the caller's Short Links, newest first, with short_code, short_url, destination_url, created_at, click_count
-- [ ] `GET /api/links/{code}` → 200 for own link; 404 for another Account's link, an anonymous link, or an unknown code
+- [ ] `GET /api/v1/urls` → only the caller's Short Links, newest first, with short_code, short_url, destination_url, created_at, click_count
+- [ ] `GET /api/v1/urls/{code}/stats` → 200 for own link; 404 for another Account's link, an anonymous link, or an unknown code
 - [ ] Both endpoints → 401 without a valid token
 
 ## Agent verifies
@@ -19,6 +19,6 @@
 
 ## You verify
 - In Swagger, sign up as two different emails (use two browser windows or swap the Authorize token).
-- As A, create two links; as B, create one. `GET /api/links` as A shows only A's two.
-- As A, `GET /api/links/<B's code>` → 404.
+- As A, create two links; as B, create one. `GET /api/v1/urls` as A shows only A's two.
+- As A, `GET /api/v1/urls/<B's code>/stats` → 404.
 - Check that A's link has `expires_at: null`.

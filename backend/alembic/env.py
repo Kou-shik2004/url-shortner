@@ -1,3 +1,5 @@
+# backend/alembic/env.py
+# Alembic setup: reads the database URL from settings and the models' metadata.
 from logging.config import fileConfig
 
 from alembic import context

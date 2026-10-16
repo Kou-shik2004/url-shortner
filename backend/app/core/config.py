@@ -1,3 +1,5 @@
+# backend/app/core/config.py
+# Settings read from environment variables (database, Redis, base URL, rate limits).
 from pydantic_settings import BaseSettings
 from sqlalchemy import make_url
 

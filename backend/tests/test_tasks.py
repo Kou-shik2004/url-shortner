@@ -1,3 +1,5 @@
+# backend/tests/test_tasks.py
+# Tests for Celery tasks.
 from app.tasks.ping import ping
 
 

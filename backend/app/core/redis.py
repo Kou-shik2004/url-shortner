@@ -1,3 +1,5 @@
+# backend/app/core/redis.py
+# Shared async Redis client for the API.
 from redis.asyncio import Redis
 
 from app.core.config import settings

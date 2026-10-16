@@ -1,0 +1,36 @@
+# backend/app/schemas/link.py
+# Request and response models for Short Links, including Destination URL validation.
+from datetime import datetime
+from typing import Annotated
+from urllib.parse import urlparse
+
+from pydantic import AfterValidator, AnyUrl, BaseModel, UrlConstraints
+
+from app.core.config import settings
+
+
+# Stops a Short Link from pointing at this service, which could loop forever.
+def _reject_own_domain(url: AnyUrl) -> AnyUrl:
+    if url.host == urlparse(settings.public_base_url).hostname:
+        raise ValueError("Destination URL must not point at this service")
+    return url
+
+
+# Only http(s), a host is required, at most 2048 characters (Pydantic checks all three).
+DestinationUrl = Annotated[
+    AnyUrl,
+    UrlConstraints(max_length=2048, allowed_schemes=["http", "https"], host_required=True),
+    AfterValidator(_reject_own_domain),
+]
+
+
+class LinkCreate(BaseModel):
+    url: DestinationUrl
+
+
+class LinkResponse(BaseModel):
+    short_code: str
+    short_url: str
+    destination_url: str
+    created_at: datetime
+    expires_at: datetime | None

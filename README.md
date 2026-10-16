@@ -11,7 +11,7 @@ docker compose up -d --build      # api, worker, beat, postgres, redis
 ```
 
 - Swagger UI: http://localhost:8000/docs
-- Health: http://localhost:8000/api/health
+- Health: http://localhost:8000/api/v1/health
 - Migrations run when the `api` container starts. To run them by hand:
   `docker compose exec api alembic upgrade head`
 - `backend/` is bind-mounted and the API reloads on save. Restart Celery after task changes:

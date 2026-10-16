@@ -7,7 +7,7 @@
 **Status:** done
 
 - [x] One Compose command brings up api, worker, beat, postgres and redis; all stay running
-- [x] `GET /api/health` returns 200 with Postgres and Redis status
+- [x] `GET /api/v1/health` returns 200 with Postgres and Redis status
 - [x] Swagger UI is served at `/docs`
 - [x] Alembic migrations run on startup (or by one documented command)
 - [x] Celery worker connects to Redis and can run a trivial task
@@ -26,7 +26,7 @@
 
 ## You verify
 - Run the Compose up command. Open `http://localhost:<port>/docs` and see Swagger.
-- In Swagger, call `GET /api/health` and see 200 with Postgres and Redis "ok".
+- In Swagger, call `GET /api/v1/health` and see 200 with Postgres and Redis "ok".
 - Stop Redis (`docker compose stop redis`), call health again, and see it report Redis as down. Start Redis again.
 - Run the test command yourself and see it pass.
 - Edit the health endpoint's response text, save, and call it again without restarting anything: the change shows up (hot reload works).

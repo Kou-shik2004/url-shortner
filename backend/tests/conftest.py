@@ -1,3 +1,5 @@
+# backend/tests/conftest.py
+# Shared pytest setup: test database and Redis, migrations, clean state per test, HTTP client.
 import os
 
 # Point the app at the test database and test Redis db before any app module reads settings.

@@ -1,3 +1,5 @@
+# backend/alembic/versions/0001_initial.py
+# Migration: empty starting point.
 """initial
 
 Revision ID: 0001

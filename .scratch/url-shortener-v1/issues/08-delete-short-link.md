@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] `DELETE /api/links/{code}` → 202 for own link; 404 for another Account's, anonymous, or unknown; 401 without a token
+- [ ] `DELETE /api/v1/urls/{code}` → 202 for own link; 404 for another Account's, anonymous, or unknown; 401 without a token
 - [ ] `delete_link` task removes the row, cache key and counter key
-- [ ] After the task: redirect → 404; the link is gone from `GET /api/links`
+- [ ] After the task: redirect → 404; the link is gone from `GET /api/v1/urls`
 - [ ] Deleting the same link twice is safe (second call 404, task is idempotent)
 
 ## Agent verifies
@@ -18,5 +18,5 @@
 ## You verify
 - As an Account, create a link and open it a few times.
 - `DELETE` it in Swagger → 202.
-- Within a few seconds: `curl -i <short_url>` → 404; `GET /api/links` no longer lists it.
+- Within a few seconds: `curl -i <short_url>` → 404; `GET /api/v1/urls` no longer lists it.
 - `docker compose exec redis-cache redis-cli KEYS *` → no cache key for that code; `docker compose exec redis redis-cli KEYS *` → no counter key. `psql` → row gone.

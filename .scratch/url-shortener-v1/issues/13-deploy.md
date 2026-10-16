@@ -1,13 +1,13 @@
 # 13: Deploy
 
-**What to build:** The app runs on a public URL. The backend (FastAPI, Celery worker, Celery beat, Postgres, main Redis and cache Redis, ADR 0005) runs on Render, and the React app on Vercel. Vercel rewrites forward `/api/*` and `/{short_code}` to Render, so Short Links, the API and the dashboard share one domain and the refresh cookie is first-party. Uvicorn trusts `X-Forwarded-For` only from Vercel, so rate limiting sees real Visitor IPs. The public base URL is set to the Vercel domain. See ADR 0004.
+**What to build:** The app runs on a public URL. The backend (FastAPI, Celery worker, Celery beat, Postgres, main Redis and cache Redis, ADR 0005) runs on Render, and the React app on Vercel. Vercel rewrites forward `/api/*` to Render, and `/:short_code` to `/api/v1/urls/:short_code`, so Short Links, the API and the dashboard share one domain and the refresh cookie is first-party. Uvicorn trusts `X-Forwarded-For` only from Vercel, so rate limiting sees real Visitor IPs. The public base URL is set to the Vercel domain. See ADR 0004.
 
 **Blocked by:** 09, 10, 12
 
 **Status:** ready-for-agent
 
 - [ ] Render services: web (api, runs migrations on deploy), worker, beat, Postgres, two Key Value instances (main `noeviction`, cache `allkeys-lfu`)
-- [ ] Vercel project with rewrites for `/api/*` and Short Code paths; SPA routes still work
+- [ ] Vercel project with rewrites for `/api/*` and `/:short_code` → `/api/v1/urls/:short_code`; SPA routes still work
 - [ ] Env vars set on both platforms (secrets not committed); deploy steps documented in the README
 - [ ] `short_url` in responses uses the Vercel domain
 - [ ] Refresh cookie works on the live site (login survives reload) in Chrome and Safari

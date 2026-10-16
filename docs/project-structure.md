@@ -44,5 +44,5 @@ Routers stay thin (HTTP in/out); logic lives in `services/`. Celery tasks call s
 - **Tests:** pytest, pytest-asyncio, httpx async client, time-machine. Real Postgres + Redis from Compose; no mocks of our own infrastructure.
 - **Quality gates:** ruff (lint + format) and mypy for the backend; ESLint + `tsc` for the frontend. Run them as part of every ticket's "Agent verifies".
 - **Frontend:** TypeScript, React, Vite, react-router, Tailwind CSS. Playwright for browser verification.
-- **Dev workflow:** backend runs fully in Docker Compose with `backend/` bind-mounted and `uvicorn --reload`; restart the Celery containers after task changes. Frontend runs natively with `npm run dev`; Vite proxies `/api/*` and Short Code paths to the API container.
+- **Dev workflow:** backend runs fully in Docker Compose with `backend/` bind-mounted and `uvicorn --reload`; restart the Celery containers after task changes. Frontend runs natively with `npm run dev`; Vite proxies `/api/*` to the API container and rewrites Short Code paths `/{code}` to `/api/v1/urls/{code}`.
 - Pick the latest stable version of each library when adding it; `uv.lock` / `package-lock.json` pin them.

@@ -20,5 +20,5 @@
 ## You verify
 - Set the login limit low in `.env` (or use the default 5) and restart the api.
 - Run a loop of 6 bad logins with curl → the 6th returns `429` with a `Retry-After` header.
-- Run `for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" -X POST …/api/links -d …; done` → first 10 are 201, then 429.
+- Run `for i in $(seq 1 15); do curl -s -o /dev/null -w "%{http_code}\n" -X POST …/api/v1/urls -d …; done` → first 10 are 201, then 429.
 - Wait a minute → requests succeed again.

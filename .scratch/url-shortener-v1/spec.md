@@ -186,31 +186,31 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 
 ### Schema
 - **accounts**: id, email (unique, stored lowercase), password_hash, created_at.
-- **links**: id, short_code (unique, not null, 7 chars), destination_url, account_id (nullable FK → accounts), created_at, expires_at (nullable; set only for anonymous), click_count (bigint, default 0; the flushed total).
+- **links**: short_code (primary key, 7 chars), destination_url, account_id (nullable FK → accounts), created_at, expires_at (nullable; set only for anonymous), click_count (bigint, default 0; the flushed total).
 - **Postgres sequence**: the counter used as hash input for Short Code generation.
 
 ### API contract
 
-All endpoints are under `/api` except the redirect.
+All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). That includes the redirect `GET /api/v1/urls/{short_code}`. The public domain maps `/{short_code}` to it with a Vercel rewrite (ADR 0004), so the backend path never shows in the Short Link a Creator shares. Resource paths are nouns (`/urls`); the HTTP method is the verb.
 
 | Method | Path | Auth | Success | Errors |
 |---|---|---|---|---|
-| POST | `/api/links` `{ url }` | optional | 201 `{ short_code, short_url, destination_url, created_at, expires_at }` | 422 validation, 429 |
-| GET | `/api/links` | required | 200 list of `{ short_code, short_url, destination_url, created_at, click_count }` | 401 |
-| GET | `/api/links/{short_code}` | required, owner | 200 same shape | 401, 404 |
-| DELETE | `/api/links/{short_code}` | required, owner | 202 Accepted | 401, 404 |
-| POST | `/api/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie | 409 email taken, 422 |
-| POST | `/api/auth/login` `{ email, password }` | — | 200, plus access token and refresh cookie | 401, 429 |
-| POST | `/api/auth/refresh` | refresh cookie | 200 new access token, rotated cookie | 401 |
-| POST | `/api/auth/logout` | refresh cookie | 204 | — |
-| GET | `/api/auth/me` | required | 200 `{ email, created_at }` | 401 |
-| GET | `/api/health` | — | 200 `{ postgres, redis }`, each `"ok"` or `"down"` | 503 same body when either is down |
-| GET | `/{short_code}` | — | 302 `Location` | 404, 410, 429 |
+| POST | `/api/v1/urls` `{ url }` | optional | 201 `{ short_code, short_url, destination_url, created_at, expires_at }` | 422 validation, 429 |
+| GET | `/api/v1/urls` | required | 200 list of `{ short_code, short_url, destination_url, created_at, click_count }` | 401 |
+| GET | `/api/v1/urls/{short_code}/stats` | required, owner | 200 same shape | 401, 404 |
+| DELETE | `/api/v1/urls/{short_code}` | required, owner | 202 Accepted | 401, 404 |
+| POST | `/api/v1/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie | 409 email taken, 422 |
+| POST | `/api/v1/auth/login` `{ email, password }` | — | 200, plus access token and refresh cookie | 401, 429 |
+| POST | `/api/v1/auth/refresh` | refresh cookie | 200 new access token, rotated cookie | 401 |
+| POST | `/api/v1/auth/logout` | refresh cookie | 204 | — |
+| GET | `/api/v1/auth/me` | required | 200 `{ email, created_at }` | 401 |
+| GET | `/api/v1/health` | — | 200 `{ postgres, redis }`, each `"ok"` or `"down"` | 503 same body when either is down |
+| GET | `/api/v1/urls/{short_code}` | — | 302 `Location` | 404, 410, 429 |
 
 ### Deployment topology (ADR 0004)
 - React app on Vercel. FastAPI, Celery worker, Celery beat, Postgres and two Redis (Key Value) instances on Render.
-- Vercel rewrites forward `/api/*` and `/{short_code}` to Render.
-- The public base URL used in `short_url` is the Vercel domain. It is configuration.
+- Vercel rewrites forward `/api/*` to Render, and `/:short_code` to `/api/v1/urls/:short_code` on Render.
+- The public base URL used in `short_url` is configuration (`PUBLIC_BASE_URL`). In production it is the Vercel domain. In local development it is the backend redirect route, `http://localhost:8000/api/v1/urls`, so a copied Short Link works without a proxy.
 
 ### Build order
 1. Backend, verified through Swagger.

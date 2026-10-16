@@ -1,3 +1,5 @@
+# backend/app/routers/health.py
+# GET /api/v1/health: reports whether Postgres and Redis are reachable.
 from fastapi import APIRouter, Response, status
 from redis.exceptions import RedisError
 from sqlalchemy import text
@@ -7,7 +9,7 @@ from app.core.db import engine
 from app.core.redis import redis
 from app.schemas.health import DependencyStatus, HealthResponse
 
-router = APIRouter(prefix="/api", tags=["health"])
+router = APIRouter(tags=["health"])
 
 
 async def _postgres_status() -> DependencyStatus:

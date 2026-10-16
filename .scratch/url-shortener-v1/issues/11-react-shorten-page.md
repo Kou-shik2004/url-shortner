@@ -7,9 +7,9 @@
 **Status:** ready-for-agent
 
 - [ ] Vite + React app added to the repo (and runnable alongside Compose)
-- [ ] Form → `POST /api/links` → shows the Short Link, a copy button, and the Expiry date
+- [ ] Form → `POST /api/v1/urls` → shows the Short Link, a copy button, and the Expiry date
 - [ ] Error states: invalid URL (422) and rate limited (429) show friendly messages
-- [ ] Dev proxy forwards `/api/*` and `/{code}` to the backend, so the page uses relative URLs only
+- [ ] Dev proxy forwards `/api/*` and `/{code}` (to `/api/v1/urls/{code}`) to the backend, so the page uses relative URLs only
 - [ ] The production build (`npm run build`) succeeds
 
 ## Agent verifies
