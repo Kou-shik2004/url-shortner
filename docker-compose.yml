@@ -31,6 +31,9 @@ services:
       POSTGRES_USER: shortener
       POSTGRES_PASSWORD: shortener
       POSTGRES_DB: url_shortener
+    # Published on localhost only, so a GUI on the host (TablePlus, DBeaver) can connect.
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
@@ -45,6 +48,9 @@ services:
     # Main Redis: Click counters, Celery queue, rate limits, refresh tokens. Never evict (ADR 0005).
     # The redirect cache gets its own redis-cache service in ticket 04.
     command: redis-server --maxmemory-policy noeviction
+    # Published on localhost only, so RedisInsight on the host can connect.
+    ports:
+      - "127.0.0.1:6379:6379"
     # Same timing as postgres above.
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

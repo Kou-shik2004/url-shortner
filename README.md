@@ -8,6 +8,8 @@ See `.scratch/url-shortener-v1/spec.md` for the spec and `docs/project-structure
 ```sh
 cp .env.example .env
 docker compose up -d --build      # api, worker, beat, postgres, redis
+# From the host: Postgres is on localhost:5432 (user/password/db: shortener/shortener/url_shortener),
+# Redis is on localhost:6379. Connect a GUI such as TablePlus or RedisInsight.
 ```
 
 - Swagger UI: http://localhost:8000/docs
@@ -29,3 +31,6 @@ docker compose exec api ruff check .
 docker compose exec api ruff format --check .
 docker compose exec api mypy .
 ```
+
+CI (GitHub Actions, `.github/workflows/backend.yml`) runs the same checks and tests on every pull request
+and push to `main` that changes backend files.

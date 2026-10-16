@@ -227,6 +227,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 - **Isolation**: each test gets a clean database and flushed Redis instances (main and cache).
 - **Prior art**: none. This is a new repo, so these tests set the pattern.
 - **Frontend**: no automated tests in v1. It is checked by hand.
+- **CI**: GitHub Actions runs the backend checks and tests on every pull request and push to `main` when backend files change (ticket 14); the frontend workflow runs ESLint, `tsc` and the build (ticket 11). CI only reports; there is no branch protection.
 
 ## Out of Scope
 
@@ -238,7 +239,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 - Malicious-URL checks (e.g. Google Safe Browsing).
 - Zero-loss Click counting (Redis persistence or a durable queue).
 - Multiple backend instances or horizontal scaling.
-- Automated frontend tests and CI pipelines.
+- Automated frontend tests.
 - Custom domains.
 
 ## Further Notes

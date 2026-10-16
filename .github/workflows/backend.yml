@@ -1,0 +1,33 @@
+# Backend CI: build the image, run lint, types and tests against real Postgres + Redis from Compose.
+# Runs only when files that affect the backend change.
+name: backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "docker-compose.yml"
+      - "docker/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "docker-compose.yml"
+      - "docker/**"
+      - ".github/workflows/**"
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Compose reads env_file: .env, which is not committed. The example values work in CI.
+      - run: cp .env.example .env
+      - run: docker compose build api
+      # --no-deps: lint and type checks need no database.
+      - run: docker compose run --rm --no-deps api ruff check .
+      - run: docker compose run --rm --no-deps api ruff format --check .
+      - run: docker compose run --rm --no-deps api mypy .
+      # depends_on starts postgres and redis and waits until they are healthy.
+      - run: docker compose run --rm api pytest
