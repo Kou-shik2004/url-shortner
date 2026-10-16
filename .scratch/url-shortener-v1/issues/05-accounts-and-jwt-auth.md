@@ -21,6 +21,6 @@
 ## You verify
 - In Swagger: sign up, copy the access token, click "Authorize", call `/api/auth/me` → your email.
 - In browser devtools → Application → Cookies: the refresh cookie is `HttpOnly`.
-- `redis-cli KEYS *` → one refresh-token key. Call refresh → old key gone, new key present.
+- `docker compose exec redis redis-cli KEYS *` → one refresh-token key. Call refresh → old key gone, new key present.
 - Call logout → key gone; calling refresh again → 401.
 - `psql`: the `accounts.password_hash` is a long hash, not your password.

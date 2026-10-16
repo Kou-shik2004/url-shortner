@@ -20,4 +20,4 @@
 ## You verify
 - Create a Short Link as an Account. Open it 5 times with `curl -s -o /dev/null <short_url>`.
 - `GET /api/links/{code}` → `click_count: 5` immediately.
-- `redis-cli GET <counter key>` → 5. Wait ~60s (watch `docker compose logs beat worker` for the flush) → Redis key gone, `psql` shows `click_count = 5`, and the API still says 5.
+- `docker compose exec redis redis-cli GET <counter key>` → 5. Wait ~60s (watch `docker compose logs beat worker` for the flush) → Redis key gone, `psql` shows `click_count = 5`, and the API still says 5.

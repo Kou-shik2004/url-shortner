@@ -9,7 +9,7 @@ Monorepo: `backend/` (FastAPI + Celery) and `frontend/` (React + Vite) side by s
 ```
 url-shortner/
 ├── CLAUDE.md  CONTEXT.md  README.md
-├── docker-compose.yml        # api, worker, beat, postgres, redis
+├── docker-compose.yml        # api, worker, beat, postgres, redis (main), redis-cache (ADR 0005)
 ├── .env.example
 ├── docs/        adr/, agents/, project-structure.md
 ├── .scratch/    url-shortener-v1/ (spec.md, issues/)

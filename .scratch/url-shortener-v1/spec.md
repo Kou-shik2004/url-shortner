@@ -12,7 +12,7 @@ The person building this project also wants it to show real backend skills: a ho
 
 A web service where any Creator pastes a Destination URL and gets back a Short Link with a 7-character Short Code.
 
-- Visitors who open a Short Link get a 302 redirect to the Destination URL, served from a Redis cache when possible.
+- Visitors who open a Short Link get a 302 redirect to the Destination URL, served from a Redis cache when possible (a separate cache Redis instance, see ADR 0005).
 - Every Click is counted in Redis and flushed to Postgres every 60 seconds by Celery.
 - Anonymous Creators need no Account. Their Short Links expire 10 days after creation.
 - Creators who sign in to an Account get Short Links that never expire. They can list their Short Links, see each one's Click Count, and delete them.
@@ -103,7 +103,7 @@ It ships in three phases:
 
 ### Local development and deployment (phases 1 and 3)
 
-53. As the developer, I want one Docker Compose command to start the API, Celery worker, Celery beat, Postgres and Redis, so that local development matches production.
+53. As the developer, I want one Docker Compose command to start the API, Celery worker, Celery beat, Postgres and both Redis instances (main and cache), so that local development matches production.
 54. As the developer, I want database migrations, so that the schema changes safely across environments.
 55. As a Visitor, I want Short Links on one clean public domain (the Vercel domain), so that links look trustworthy.
 56. As the developer, I want the frontend, the API and the Short Links all served through one site, so that the refresh-token cookie is first-party and isn't blocked by the browser (see ADR 0004).
@@ -113,10 +113,10 @@ It ships in three phases:
 Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Account, Visitor, Click, Click Count, Expiry. Decisions follow ADRs 0001-0004.
 
 ### Stack
-- Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, Redis, Celery (worker + beat), React + Vite (TypeScript).
+- Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, two Redis instances (main and cache, ADR 0005), Celery (worker + beat), React + Vite (TypeScript).
 - The full library list, the folder structure (monorepo `backend/` + `frontend/`, backend grouped by layer) and the quality gates (ruff, mypy, ESLint, tsc) are recorded in `docs/project-structure.md`.
 - API uses async database/Redis access (asyncpg, `redis.asyncio`); Celery tasks use sync access (psycopg v3, sync redis).
-- Local development: Docker Compose for the backend (api, worker, beat, postgres, redis) with hot reload; the frontend runs natively with `npm run dev` and a Vite proxy.
+- Local development: Docker Compose for the backend (api, worker, beat, postgres, redis, redis-cache) with hot reload; the frontend runs natively with `npm run dev` and a Vite proxy.
 
 ### Modules
 
@@ -134,10 +134,10 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 - Ownership check: a Short Link that belongs to another Account (or is anonymous) is treated as not found.
 
 **Redirect handler** (hot path)
-- Look up the Short Code in the Redis cache.
+- Look up the Short Code in the cache Redis.
 - On a miss, read Postgres and populate the cache (cache-aside). The cache entry holds the Destination URL and the Expiry.
 - Cache TTL: for Short Links with an Expiry, the TTL ends at the Expiry. Account Short Links have no TTL and rely on eviction.
-- Redis runs with `maxmemory-policy allkeys-lfu`.
+- The cache Redis has a `maxmemory` limit and `maxmemory-policy allkeys-lfu`. It holds only cache entries and "not found" markers. Everything else (Click counters, Celery queue, rate limits, refresh token IDs) lives in the main Redis with `noeviction` (ADR 0005, decided during ticket 01).
 - Compare the current time with the Expiry on every redirect. If expired, return 410.
 - If the Short Code is unknown, return 404. Also cache a short-lived "not found" marker so repeated lookups of bad codes don't hit Postgres.
 - On success: `INCR` the Short Link's Click counter in Redis, then return **302** with `Location`.
@@ -175,7 +175,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 
 **Background tasks (Celery)**
 - `flush_click_counts`: every 60 seconds (beat). Moves pending Redis counts into Postgres.
-- `delete_expired_links`: daily (beat). Deletes Short Links whose Expiry has passed, and their Redis cache and counter keys.
+- `delete_expired_links`: daily (beat). Deletes Short Links whose Expiry has passed, their cache keys (cache Redis) and their counter keys (main Redis).
 - `delete_link`: queued when an Account deletes a Short Link. Deletes the row, the cache key and the counter key. The Short Link may keep redirecting until this task runs, which is normally a few seconds (an accepted trade-off).
 
 **URL validation**
@@ -207,7 +207,7 @@ All endpoints are under `/api` except the redirect.
 | GET | `/{short_code}` | — | 302 `Location` | 404, 410, 429 |
 
 ### Deployment topology (ADR 0004)
-- React app on Vercel. FastAPI, Celery worker, Celery beat, Postgres and Redis on Render.
+- React app on Vercel. FastAPI, Celery worker, Celery beat, Postgres and two Redis (Key Value) instances on Render.
 - Vercel rewrites forward `/api/*` and `/{short_code}` to Render.
 - The public base URL used in `short_url` is the Vercel domain. It is configuration.
 
@@ -223,7 +223,7 @@ All endpoints are under `/api` except the redirect.
 - **Seam 2, Celery task functions**: tests call `flush_click_counts`, `delete_expired_links` and `delete_link` directly as plain functions (no worker, no beat), then check the effect through Seam 1. Examples: Click Count unchanged after a flush; an expired Short Link returns 404 after cleanup; a deleted Short Link returns 404.
 - **Clock control**: a time-freezing library (`time-machine`) moves "now" forward to test the 10-day Expiry, the 15-minute access token and the 7-day refresh token, with no clock seam added to the code.
 - **Short Code collision path**: tested through Seam 1 by forcing a conflict (e.g. pre-inserting the code the next counter value would produce, or patching the generator) and asserting that creation still succeeds with a different Short Code.
-- **Isolation**: each test gets a clean database and a flushed Redis.
+- **Isolation**: each test gets a clean database and flushed Redis instances (main and cache).
 - **Prior art**: none. This is a new repo, so these tests set the pattern.
 - **Frontend**: no automated tests in v1. It is checked by hand.
 

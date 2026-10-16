@@ -17,6 +17,10 @@ URL shortener, personal project. Monorepo: `backend/` (FastAPI + Celery) and `fr
 - Decisions: `docs/adr/`.
 - `docs/current_idea.md` is an early draft, superseded by the spec.
 
+## Spec and tickets are a rough plan
+
+The spec, tickets and ADRs were written before any code existed. Treat them as a starting plan that implementation refines. When building shows a better choice, raise it; once agreed, update every doc that states the old decision (spec, ADRs, later tickets) in the same change, so the docs stay the single source of truth. Example: Redis was split into main and cache instances during ticket 01 (ADR 0005).
+
 ## Agent skills
 
 ### Issue tracker

@@ -19,4 +19,4 @@
 - As an Account, create a link and open it a few times.
 - `DELETE` it in Swagger → 202.
 - Within a few seconds: `curl -i <short_url>` → 404; `GET /api/links` no longer lists it.
-- `redis-cli KEYS *` → no cache or counter key left for that code. `psql` → row gone.
+- `docker compose exec redis-cache redis-cli KEYS *` → no cache key for that code; `docker compose exec redis redis-cli KEYS *` → no counter key. `psql` → row gone.

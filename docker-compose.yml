@@ -41,7 +41,9 @@ services:
 
   redis:
     image: redis:8
-    command: redis-server --maxmemory-policy allkeys-lfu
+    # Main Redis: Click counters, Celery queue, rate limits, refresh tokens. Never evict (ADR 0005).
+    # The redirect cache gets its own redis-cache service in ticket 04.
+    command: redis-server --maxmemory-policy noeviction
     # Same timing as postgres above.
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
