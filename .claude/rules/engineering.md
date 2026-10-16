@@ -28,6 +28,15 @@ The spec, tickets and ADRs were written before any code existed, and the user do
 - Never say "you are right" unless the code has already changed.
 - Example (ticket 02): the user wanted every route under `/api/v1`. I kept the spec's root `/{short_code}` redirect and invented a wrong reason ("a backend path makes the Short Link long"). The correct move was to make the change and raise only the real clash with ticket 06's detail path.
 
+## Every decision needs a reason
+
+Every design choice (library, structure, pattern, limit) must have a real reason, and I state it when I make the choice.
+
+- When the user asks "why", answer with the reason I actually had. If the reason is valid, defend it; do not drop a sound choice because it was questioned.
+- If I had no real reason, say so plainly and lay out the tradeoff. Never invent a reason to defend a choice, and never flip to the opposite only because I was challenged.
+- A "why" or "is this right" question is not a request to change code. Explain, give the tradeoff, and wait for the user to choose before editing.
+- Example (ticket 04): the DB session uses `Depends` because it is per-request state that needs cleanup. A Redis client is a shared, stateless connection pool, so a module-level global is fine; injection only helps tests. I used a global with no stated reason, then rewrote it to injection the moment I was asked "why", with a weak "consistency" excuse. The right move was to state this tradeoff and let the user pick.
+
 ## Docs
 
 - **Question stale docs, don't defend them.** If a documented decision (spec, ADR, ticket, this file) conflicts with the actual code or the available tooling, raise the conflict instead of inventing reasons the doc must be right.
