@@ -1,5 +1,5 @@
 # backend/app/models/account.py
-# SQLAlchemy model for the `accounts` table (a registered Creator identity).
+# SQLAlchemy model for the `account` table (a registered Creator identity).
 from datetime import datetime
 
 from sqlalchemy import BigInteger, DateTime, String, Text, func
@@ -9,7 +9,7 @@ from app.models.base import Base
 
 
 class Account(Base):
-    __tablename__ = "accounts"
+    __tablename__ = "account"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     # Always stored lowercase, so the unique index also rejects the same email in another case.

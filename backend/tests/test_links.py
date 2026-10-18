@@ -5,11 +5,13 @@ from datetime import datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
 
-from app.services import short_code
+from app.core.database import engine
+from app.services.short_code import generate_short_code
 
 URL = "https://example.com/some/long/path"
-# Same value conftest.py gives the app as PUBLIC_BASE_URL.
+# Same value conftest.py gives the app as LINKS_PUBLIC_BASE_URL.
 SHORT_LINK_PREFIX = "http://localhost:8000/api/v1/urls/"
 # Exactly the spec's limit: the Destination URL may be at most 2048 characters.
 URL_AT_LIMIT = "https://example.com/" + "a" * (2048 - len("https://example.com/"))
@@ -120,39 +122,58 @@ async def test_rejected_destination_url_creates_no_short_link(
     assert not any("INSERT" in statement for statement in postgres_queries)
 
 
-async def test_collision_is_retried_with_a_different_code(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first = await client.post("/api/v1/urls", json={"url": URL})
-    taken = first.json()["short_code"]
-    real = short_code.generate_short_code
-    calls = iter([taken])
-    monkeypatch.setattr(
-        short_code,
-        "generate_short_code",
-        lambda url, counter: next(calls, None) or real(url, counter),
-    )
+OTHER_URL = "https://example.com/other"
 
-    second = await client.post("/api/v1/urls", json={"url": "https://example.com/other"})
 
-    assert second.status_code == 201
-    assert second.json()["short_code"] != taken
+async def occupy_next_short_codes(destination_url: str, count: int) -> list[str]:
+    """Insert Short Links holding the codes the next `count` counter values will produce for
+    `destination_url`, so creating it collides that many times. Each holds URL as Destination."""
+    async with engine.begin() as conn:
+        row = (
+            await conn.execute(text("SELECT last_value, is_called FROM short_code_counter"))
+        ).one()
+        next_value = row.last_value + 1 if row.is_called else row.last_value
+        codes = [generate_short_code(destination_url, next_value + n) for n in range(count)]
+        for code in codes:
+            await conn.execute(
+                text("INSERT INTO link (short_code, destination_url) VALUES (:c, :u)"),
+                {"c": code, "u": URL},
+            )
+    return codes
+
+
+async def test_collision_is_retried_with_a_different_code(client: AsyncClient) -> None:
+    (taken,) = await occupy_next_short_codes(OTHER_URL, 1)
+
+    response = await client.post("/api/v1/urls", json={"url": OTHER_URL})
+
+    assert response.status_code == 201
+    assert response.json()["short_code"] != taken
     # The new Short Link works, and the old one still goes to its own Destination URL.
-    redirect_new = await client.get(f"/api/v1/urls/{second.json()['short_code']}")
-    assert redirect_new.headers["location"] == "https://example.com/other"
+    redirect_new = await client.get(f"/api/v1/urls/{response.json()['short_code']}")
+    assert redirect_new.headers["location"] == OTHER_URL
     redirect_old = await client.get(f"/api/v1/urls/{taken}")
     assert redirect_old.headers["location"] == URL
 
 
-async def test_repeated_collision_fails_without_creating_a_duplicate(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first = await client.post("/api/v1/urls", json={"url": URL})
-    taken = first.json()["short_code"]
-    monkeypatch.setattr(short_code, "generate_short_code", lambda url, counter: taken)
+async def test_four_collisions_in_a_row_still_succeed(client: AsyncClient) -> None:
+    # The spec bounds retries at 5 attempts: the 5th attempt is still made.
+    await occupy_next_short_codes(OTHER_URL, 4)
 
-    second = await client.post("/api/v1/urls", json={"url": "https://example.com/other"})
+    response = await client.post("/api/v1/urls", json={"url": OTHER_URL})
 
-    assert second.status_code == 500
-    redirect = await client.get(f"/api/v1/urls/{taken}")
-    assert redirect.headers["location"] == URL
+    assert response.status_code == 201
+
+
+async def test_repeated_collision_fails_without_creating_a_duplicate(client: AsyncClient) -> None:
+    taken = await occupy_next_short_codes(OTHER_URL, 5)
+
+    response = await client.post("/api/v1/urls", json={"url": OTHER_URL})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Could not generate a unique Short Code"}
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM link")) == 5
+    for code in taken:
+        redirect = await client.get(f"/api/v1/urls/{code}")
+        assert redirect.headers["location"] == URL

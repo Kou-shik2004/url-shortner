@@ -1,10 +1,8 @@
 # backend/app/services/short_code.py
 # Pure function that turns a Destination URL and a counter into a 7-character Short Code.
 import hashlib
-import string
 
-ALPHABET = string.digits + string.ascii_lowercase + string.ascii_uppercase
-LENGTH = 7
+from app.constants.links import ALPHABET, LENGTH
 
 
 def generate_short_code(destination_url: str, counter: int) -> str:

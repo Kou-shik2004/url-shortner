@@ -1,4 +1,4 @@
-# backend/alembic/versions/0002_links.py
+# backend/alembic/versions/2026-10-16_links.py
 # Migration: creates the `links` table and the `short_code_counter` sequence.
 """links
 

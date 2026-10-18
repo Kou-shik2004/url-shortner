@@ -51,6 +51,7 @@ async def test_unknown_short_code_is_not_found(client: AsyncClient) -> None:
     response = await client.get("/api/v1/urls/zzzzzzz")
 
     assert response.status_code == 404
+    assert response.json() == {"detail": "Short Link not found"}
 
 
 async def test_short_code_is_case_sensitive(client: AsyncClient) -> None:
@@ -79,6 +80,7 @@ async def test_short_link_is_gone_at_the_moment_of_expiry(client: AsyncClient) -
         response = await client.get(f"/api/v1/urls/{code}")
 
     assert response.status_code == 410
+    assert response.json() == {"detail": "Short Link expired"}
 
 
 async def test_short_link_stays_gone_after_expiry(client: AsyncClient) -> None:

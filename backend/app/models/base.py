@@ -1,7 +1,17 @@
 # backend/app/models/base.py
-# SQLAlchemy declarative Base that every model inherits from.
+# The SQLAlchemy `Base` every table inherits from, with the constraint naming convention.
+from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
+
+# Every index and constraint gets a predictable name, so migrations can refer to it.
+POSTGRES_INDEXES_NAMING_CONVENTION = {
+    "ix": "%(column_0_label)s_idx",
+    "uq": "%(table_name)s_%(column_0_name)s_key",
+    "ck": "%(table_name)s_%(constraint_name)s_check",
+    "fk": "%(table_name)s_%(column_0_name)s_fkey",
+    "pk": "%(table_name)s_pkey",
+}
 
 
 class Base(DeclarativeBase):
-    pass
+    metadata = MetaData(naming_convention=POSTGRES_INDEXES_NAMING_CONVENTION)

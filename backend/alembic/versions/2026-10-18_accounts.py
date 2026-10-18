@@ -1,4 +1,4 @@
-# backend/alembic/versions/0004_accounts.py
+# backend/alembic/versions/2026-10-18_accounts.py
 # Migration: creates the `accounts` table (ticket 05).
 """accounts
 

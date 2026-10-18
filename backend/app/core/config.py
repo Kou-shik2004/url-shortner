@@ -1,40 +1,47 @@
 # backend/app/core/config.py
-# Settings read from environment variables (database, Redis, base URL, rate limits).
-from pydantic_settings import BaseSettings
+# Settings read from environment variables, one class per area (fastapi.md, Split BaseSettings),
+# so no area reads another area's variables: global (no prefix), auth (AUTH_), links (LINKS_).
+from pydantic import PostgresDsn, RedisDsn
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 
+from app.constants.common import Environment
 
-class Settings(BaseSettings):
-    # Plain postgresql:// URL; the driver-specific URLs below are derived from it.
-    database_url: str
-    redis_url: str
-    # Separate Redis instance for the redirect cache (ADR 0005).
-    cache_redis_url: str
-    public_base_url: str
-    jwt_secret: str
 
-    # Requests per minute per IP or Account (spec: rate limiter table).
-    rate_limit_redirect: int = 100
-    rate_limit_shorten_anonymous: int = 10
-    rate_limit_shorten_account: int = 30
-    rate_limit_login: int = 5
-    rate_limit_default: int = 60
+class Config(BaseSettings):
+    # Plain postgresql:// URL (the form Render gives); the asyncpg URL below is derived from it.
+    DATABASE_URL: PostgresDsn
+    # Main Redis: refresh tokens now; Click counters, Celery and rate limits later (ADR 0005).
+    REDIS_URL: RedisDsn
+    # Production by default, so a missing variable never exposes Swagger on the live site.
+    ENVIRONMENT: Environment = Environment.PRODUCTION
 
     @property
     def async_database_url(self) -> str:
         return (
-            make_url(self.database_url)
+            make_url(str(self.DATABASE_URL))
             .set(drivername="postgresql+asyncpg")
             .render_as_string(hide_password=False)
         )
 
-    @property
-    def sync_database_url(self) -> str:
-        return (
-            make_url(self.database_url)
-            .set(drivername="postgresql+psycopg")
-            .render_as_string(hide_password=False)
-        )
+
+class AuthConfig(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="AUTH_")
+
+    # Secret for signing JWTs (env AUTH_JWT_SECRET).
+    JWT_SECRET: str
 
 
-settings = Settings()
+class LinksConfig(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LINKS_")
+
+    # Base of every short_url (the Short Code is appended). Local: the backend redirect route.
+    # Production: the Vercel domain (ADR 0004).
+    PUBLIC_BASE_URL: str
+    # Separate Redis instance for the redirect cache (ADR 0005).
+    CACHE_REDIS_URL: RedisDsn
+
+
+settings = Config()
+auth_settings = AuthConfig()
+links_settings = LinksConfig()

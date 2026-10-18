@@ -2,6 +2,7 @@
 # HTTP tests for the redirect cache (ticket 04): cache-aside in the cache Redis, "not found"
 # marker, TTL from the Expiry, fallback to Postgres when the cache Redis fails, and lookup logs.
 import logging
+import os
 from datetime import datetime, timedelta
 
 import pytest
@@ -11,11 +12,34 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import text
 
-from app.core.db import engine
-from app.core.redis import cache_redis
-from app.services import cache
+from app.core.database import engine
+from app.core.redis import cache_redis_client as cache_redis
+from app.core.redis import get_cache_redis
+from app.main import app
 
 TEN_DAYS = timedelta(days=10)
+CACHE_LOGGER = "app.services.cache"
+
+
+class WriteRefusingRedis(Redis):
+    """The real test cache Redis, except every write fails (as a full or read-only Redis would)."""
+
+    async def set(self, *args: object, **kwargs: object) -> None:
+        raise RedisError("write refused")
+
+
+def use_cache_redis(replacement: Redis) -> None:
+    async def get_replacement() -> Redis:
+        return replacement
+
+    app.dependency_overrides[get_cache_redis] = get_replacement
+
+
+def write_refusing_cache_redis() -> Redis:
+    refusing: Redis = WriteRefusingRedis.from_url(
+        os.environ["TEST_CACHE_REDIS_URL"], decode_responses=True
+    )
+    return refusing
 
 
 async def _create(client: AsyncClient) -> dict[str, str]:
@@ -71,7 +95,8 @@ async def test_cache_entry_ends_exactly_10_days_after_creation(client: AsyncClie
     await client.get(f"/api/v1/urls/{link['short_code']}")
 
     created_at = datetime.fromisoformat(link["created_at"])
-    assert await cache_redis.expiretime(f"link:{link['short_code']}") == int(
+    # redis-py types expiretime as a plain int even on the async client; it is awaitable.
+    assert await cache_redis.expiretime(f"link:{link['short_code']}") == int(  # type: ignore[misc]
         (created_at + TEN_DAYS).timestamp()
     )
 
@@ -108,7 +133,7 @@ async def test_expired_link_is_gone_on_a_cold_cache(client: AsyncClient) -> None
     link = await _create(client)
     async with engine.begin() as conn:
         await conn.execute(
-            text("UPDATE links SET expires_at = now() - interval '1 second' WHERE short_code = :c"),
+            text("UPDATE link SET expires_at = now() - interval '1 second' WHERE short_code = :c"),
             {"c": link["short_code"]},
         )
 
@@ -120,13 +145,13 @@ async def test_expired_link_is_gone_on_a_cold_cache(client: AsyncClient) -> None
 
 
 async def test_redirect_falls_back_to_postgres_when_cache_redis_is_down(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     link = await _create(client)
     dead = Redis.from_url("redis://localhost:1", decode_responses=True)
-    monkeypatch.setattr(cache, "cache_redis", dead)
+    use_cache_redis(dead)
 
-    with caplog.at_level(logging.WARNING, logger="app.services.cache"):
+    with caplog.at_level(logging.WARNING, logger=CACHE_LOGGER):
         response = await client.get(f"/api/v1/urls/{link['short_code']}")
     await dead.aclose()
 
@@ -136,18 +161,16 @@ async def test_redirect_falls_back_to_postgres_when_cache_redis_is_down(
 
 
 async def test_redirect_still_works_when_the_cache_cannot_be_written(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Reading the cache works (it is empty), only storing the result fails.
     link = await _create(client)
+    refusing = write_refusing_cache_redis()
+    use_cache_redis(refusing)
 
-    async def failing_set(*args: object, **kwargs: object) -> None:
-        raise RedisError("write refused")
-
-    monkeypatch.setattr(cache_redis, "set", failing_set)
-
-    with caplog.at_level(logging.WARNING, logger="app.services.cache"):
+    with caplog.at_level(logging.WARNING, logger=CACHE_LOGGER):
         response = await client.get(f"/api/v1/urls/{link['short_code']}")
+    await refusing.aclose()
 
     assert response.status_code == 302
     assert response.headers["location"] == "https://example.com/page"
@@ -155,14 +178,13 @@ async def test_redirect_still_works_when_the_cache_cannot_be_written(
 
 
 async def test_unknown_short_code_is_still_404_when_the_cache_cannot_be_written(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient,
 ) -> None:
-    async def failing_set(*args: object, **kwargs: object) -> None:
-        raise RedisError("write refused")
-
-    monkeypatch.setattr(cache_redis, "set", failing_set)
+    refusing = write_refusing_cache_redis()
+    use_cache_redis(refusing)
 
     response = await client.get("/api/v1/urls/zzzzzzz")
+    await refusing.aclose()
 
     assert response.status_code == 404
 
@@ -171,7 +193,7 @@ async def test_lookups_are_logged(client: AsyncClient, caplog: pytest.LogCapture
     link = await _create(client)
     code = link["short_code"]
 
-    with caplog.at_level(logging.INFO, logger="app.services.cache"):
+    with caplog.at_level(logging.INFO, logger=CACHE_LOGGER):
         await client.get(f"/api/v1/urls/{code}")
         await client.get(f"/api/v1/urls/{code}")
 

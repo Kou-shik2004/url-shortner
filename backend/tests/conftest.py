@@ -5,11 +5,12 @@ import os
 # Point the app at the test database and the test Redis dbs before any app module reads settings.
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ["REDIS_URL"] = os.environ["TEST_REDIS_URL"]
-os.environ["CACHE_REDIS_URL"] = os.environ["TEST_CACHE_REDIS_URL"]
+os.environ["LINKS_CACHE_REDIS_URL"] = os.environ["TEST_CACHE_REDIS_URL"]
 # A fixed value, so tests can state the expected Short Link URL as a literal.
-os.environ["PUBLIC_BASE_URL"] = "http://localhost:8000/api/v1/urls"
+os.environ["LINKS_PUBLIC_BASE_URL"] = "http://localhost:8000/api/v1/urls"
 # 32 bytes is the minimum HS256 key length; a shorter dev secret makes PyJWT warn on every call.
-os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret"
+os.environ["AUTH_JWT_SECRET"] = "test-secret-test-secret-test-secret"
+os.environ["ENVIRONMENT"] = "local"
 
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -20,26 +21,18 @@ from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event, text
 
-from app.core.db import engine
-from app.core.redis import cache_redis, redis
+from app.core.database import engine
+from app.core.redis import cache_redis_client, redis_client
 from app.main import app
-from app.models import Base
+from app.models.base import Base
+
+ALEMBIC_INI = str(Path(__file__).parent.parent / "alembic.ini")
 
 
 @pytest.fixture(scope="session", autouse=True)
 def migrated_database() -> Iterator[None]:
-    command.upgrade(Config(str(Path(__file__).parent.parent / "alembic.ini")), "head")
+    command.upgrade(Config(ALEMBIC_INI), "head")
     yield
-
-
-@pytest.fixture(scope="session", autouse=True)
-async def close_connections() -> AsyncIterator[None]:
-    """Close the module-level pools when the session ends. mutmut runs several pytest sessions
-    in one process, and a pool left open belongs to the previous session's event loop."""
-    yield
-    await engine.dispose()
-    await redis.aclose()
-    await cache_redis.aclose()
 
 
 @pytest.fixture(autouse=True)
@@ -48,8 +41,15 @@ async def clean_state() -> None:
     if tables:  # TRUNCATE with an empty table list is a syntax error
         async with engine.begin() as conn:
             await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
-    await redis.flushdb()
-    await cache_redis.flushdb()
+    await redis_client.flushdb()
+    await cache_redis_client.flushdb()
+
+
+@pytest.fixture(autouse=True)
+def clear_dependency_overrides() -> Iterator[None]:
+    """A test that swaps a dependency (a dead Redis, a dead Postgres) never leaks it to the next."""
+    yield
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture

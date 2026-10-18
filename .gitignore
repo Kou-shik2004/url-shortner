@@ -14,8 +14,6 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
-# mutmut output
-mutants/
 
 # Node / frontend
 node_modules/

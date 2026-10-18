@@ -7,12 +7,8 @@ from typing import Any, Literal
 import jwt
 from pwdlib import PasswordHash
 
-from app.core.config import settings
-
-ALGORITHM = "HS256"
-# Token lifetimes from the spec (ADR 0003).
-ACCESS_LIFETIME = timedelta(minutes=15)
-REFRESH_LIFETIME = timedelta(days=7)
+from app.constants.auth import ACCESS_LIFETIME, ALGORITHM, REFRESH_LIFETIME
+from app.core.config import auth_settings
 
 TokenType = Literal["access", "refresh"]
 
@@ -37,7 +33,7 @@ def _encode(account_id: int, token_type: TokenType, lifetime: timedelta, **extra
         "exp": now + lifetime,
         **extra,
     }
-    return jwt.encode(claims, settings.jwt_secret, algorithm=ALGORITHM)
+    return jwt.encode(claims, auth_settings.JWT_SECRET, algorithm=ALGORITHM)
 
 
 def create_access_token(account_id: int) -> str:
@@ -54,10 +50,11 @@ def decode_token(token: str, expected_type: TokenType) -> dict[str, Any]:
     """Return the claims of a valid token of the expected type, else raise InvalidTokenError.
 
     The type check stops a refresh token from working as an access token and the other way round.
+    Callers turn InvalidTokenError into their own error (app/exceptions/).
     """
     required = ["exp", "sub", "type"] + (["jti"] if expected_type == "refresh" else [])
     claims: dict[str, Any] = jwt.decode(
-        token, settings.jwt_secret, algorithms=[ALGORITHM], options={"require": required}
+        token, auth_settings.JWT_SECRET, algorithms=[ALGORITHM], options={"require": required}
     )
     if claims["type"] != expected_type:
         raise jwt.InvalidTokenError(f"expected a {expected_type} token")

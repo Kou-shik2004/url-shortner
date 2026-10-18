@@ -2,22 +2,18 @@
 # Redirect cache (cache-aside) in the cache Redis: look up a Short Code, fall back to Postgres on
 # a miss, and keep the result. Every lookup is logged, so the logs show Redis vs Postgres.
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from pydantic import BaseModel
+from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.redis import cache_redis
-from app.models import Link
-from app.services import links
+from app.constants.links import NOT_FOUND_MARKER, NOT_FOUND_TTL
+from app.models.link import Link
+from app.services import links as links_service
 
 logger = logging.getLogger(__name__)
-
-# Stored instead of a link when Postgres has no such Short Code, so bots probing random codes
-# do not reach Postgres. Short, because a code created later should not 404 for long.
-NOT_FOUND_MARKER = "not-found"
-NOT_FOUND_TTL = timedelta(seconds=60)
 
 
 class CachedLink(BaseModel):
@@ -35,7 +31,9 @@ def _to_cached(link: Link | None) -> CachedLink | None:
     return CachedLink(destination_url=link.destination_url, expires_at=link.expires_at)
 
 
-async def get_redirect_target(session: AsyncSession, code: str) -> CachedLink | None:
+async def get_redirect_target(
+    session: AsyncSession, cache_redis: Redis, code: str
+) -> CachedLink | None:
     """Return what the redirect needs for this Short Code, or None if the code is unknown."""
     key = _key(code)
     try:
@@ -43,7 +41,7 @@ async def get_redirect_target(session: AsyncSession, code: str) -> CachedLink | 
     except RedisError as error:
         # The cache is a copy of Postgres, so a down cache slows redirects but does not break them.
         logger.warning("cache Redis unavailable (%s): %s -> Postgres lookup", error, code)
-        return _to_cached(await links.get_link(session, code))
+        return _to_cached(await links_service.get_link(session, code))
 
     if cached == NOT_FOUND_MARKER:
         logger.info("cache hit (not-found marker): %s", code)
@@ -53,7 +51,7 @@ async def get_redirect_target(session: AsyncSession, code: str) -> CachedLink | 
         return CachedLink.model_validate_json(cached)
 
     logger.info("cache miss: %s -> Postgres lookup", code)
-    target = _to_cached(await links.get_link(session, code))
+    target = _to_cached(await links_service.get_link(session, code))
     try:
         if target is None:
             await cache_redis.set(key, NOT_FOUND_MARKER, ex=NOT_FOUND_TTL)

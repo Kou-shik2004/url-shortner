@@ -1,4 +1,4 @@
-# backend/alembic/versions/0003_link_expiry.py
+# backend/alembic/versions/2026-10-16_link_expiry.py
 # Migration: adds the nullable `expires_at` column to `links` (Expiry, ticket 03).
 """link expiry
 

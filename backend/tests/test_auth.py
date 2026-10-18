@@ -9,9 +9,9 @@ import time_machine
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import text
 
-from app.core.config import settings
-from app.core.db import engine
-from app.core.redis import redis
+from app.core.config import auth_settings
+from app.core.database import engine
+from app.core.redis import redis_client as redis
 from app.main import app, create_app
 
 EMAIL = "creator@example.com"
@@ -81,7 +81,7 @@ async def test_password_is_stored_as_an_argon2_hash(auth_client: AsyncClient) ->
     await signup(auth_client)
 
     async with engine.connect() as conn:
-        stored = await conn.scalar(text("SELECT password_hash FROM accounts"))
+        stored = await conn.scalar(text("SELECT password_hash FROM account"))
     assert stored != PASSWORD
     assert PASSWORD not in stored
     assert stored.startswith("$argon2")
@@ -284,6 +284,7 @@ async def test_me_without_a_token_is_401(auth_client: AsyncClient) -> None:
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
+    assert response.json() == {"detail": "Not authenticated"}
 
 
 def forged_token(secret: str, **claims: object) -> str:
@@ -314,7 +315,7 @@ async def test_me_with_a_refresh_token_as_bearer_is_401(auth_client: AsyncClient
 
 
 async def test_me_for_a_token_of_a_missing_account_is_401(auth_client: AsyncClient) -> None:
-    token = forged_token(settings.jwt_secret, sub="999999")
+    token = forged_token(auth_settings.JWT_SECRET, sub="999999")
 
     assert (await me(auth_client, token)).status_code == 401
 
@@ -371,6 +372,9 @@ async def test_refresh_without_a_cookie_is_401(auth_client: AsyncClient) -> None
     response = await auth_client.post(f"{AUTH}/refresh")
 
     assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid refresh token"}
+    # Only the Bearer check asks for a token; a bad refresh cookie is not fixed by sending one.
+    assert "www-authenticate" not in response.headers
 
 
 async def test_refresh_with_a_garbage_cookie_is_401(auth_client: AsyncClient) -> None:
@@ -393,7 +397,7 @@ async def test_validly_signed_refresh_token_unknown_to_redis_is_401(
     auth_client: AsyncClient,
 ) -> None:
     await signup(auth_client)
-    token = forged_token(settings.jwt_secret, type="refresh", jti="never-stored")
+    token = forged_token(auth_settings.JWT_SECRET, type="refresh", jti="never-stored")
 
     use_refresh_cookie(auth_client, token)
 

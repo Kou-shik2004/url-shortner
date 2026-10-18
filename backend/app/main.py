@@ -3,12 +3,17 @@
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 
-from app.core.db import engine
-from app.core.redis import cache_redis, redis
-from app.routers import API_PREFIX, auth, health, redirect, urls
+from app.constants.common import API_PREFIX, SHOW_DOCS_IN
+from app.core.config import settings
+from app.core.database import engine
+from app.core.redis import cache_redis_client, redis_client
+from app.routers.auth import router as auth_router
+from app.routers.health import router as health_router
+from app.routers.links import router as links_router
 
 # Uvicorn only configures its own loggers; without this, our `app.*` INFO logs would print nothing.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
@@ -16,19 +21,21 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-    yield  # startup ends here and app starts serving requests
-    await engine.dispose()  # runs at shutdown to close the DB connection pool , closes everything
-    await redis.aclose()
-    await cache_redis.aclose()
+    yield  # startup ends here and the app starts serving requests
+    # Shutdown: close the DB connection pool and both Redis pools.
+    await engine.dispose()
+    await redis_client.aclose()
+    await cache_redis_client.aclose()
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="URL Shortener", lifespan=lifespan)
-    # All JSON API routes live under /api/v1 so a breaking change can ship as /api/v2.
-    app.include_router(auth.router, prefix=API_PREFIX)
-    app.include_router(health.router, prefix=API_PREFIX)
-    app.include_router(urls.router, prefix=API_PREFIX)
-    app.include_router(redirect.router, prefix=API_PREFIX)
+    app_kwargs: dict[str, Any] = {"title": "URL Shortener", "lifespan": lifespan}
+    if settings.ENVIRONMENT not in SHOW_DOCS_IN:
+        app_kwargs["openapi_url"] = None  # also disables /docs and /redoc
+    app = FastAPI(**app_kwargs)
+    app.include_router(auth_router, prefix=API_PREFIX)
+    app.include_router(health_router, prefix=API_PREFIX)
+    app.include_router(links_router, prefix=API_PREFIX)
     return app
 
 
