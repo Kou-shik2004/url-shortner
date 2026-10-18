@@ -8,11 +8,11 @@
 
 - [x] One Compose command brings up api, worker, beat, postgres and redis; all stay running
 - [x] `GET /api/v1/health` returns 200 with Postgres and Redis status
-- [x] Swagger UI is served at `/docs`
+- [x] Swagger UI is served at `/docs` (only when `ENVIRONMENT=local`; production hides it)
 - [x] Alembic migrations run on startup (or by one documented command)
 - [x] Celery worker connects to Redis and can run a trivial task
 - [x] pytest runs inside Compose against real Postgres + Redis, with per-test isolation
-- [x] Settings (DB URL, Redis URL, public base URL, rate limits, token secrets) come from environment variables
+- [x] Settings (DB URL, Redis URLs, public base URL, token secret, environment) come from environment variables, one settings class per area in `app/core/config.py` (`docs/project-structure.md`); rate limits arrive with ticket 10
 - [x] Folder structure, libraries and tooling follow `docs/project-structure.md`
 - [x] `backend/` is bind-mounted and the API reloads on file save
 - [x] ruff and mypy are configured and pass on the skeleton

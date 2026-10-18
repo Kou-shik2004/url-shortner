@@ -114,7 +114,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 
 ### Stack
 - Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, two Redis instances (main and cache, ADR 0005), Celery (worker + beat), React + Vite (TypeScript).
-- The full library list, the folder structure (monorepo `backend/` + `frontend/`, backend grouped by layer) and the quality gates (ruff, mypy, ESLint, tsc) are recorded in `docs/project-structure.md`.
+- Backend code follows the standard in `.claude/rules/fastapi.md`. The full library list, the folder structure (monorepo `backend/` + `frontend/`, backend grouped by layer in the `app` package because the project has one developer and a few small areas, ADR 0006; every other rule of `fastapi.md` applies), the per-area settings and the quality gates (ruff, mypy, ESLint, tsc) are recorded in `docs/project-structure.md`.
 - API uses async database/Redis access (asyncpg, `redis.asyncio`); Celery tasks use sync access (psycopg v3, sync redis).
 - Local development: Docker Compose for the backend (api, worker, beat, postgres, redis, redis-cache) with hot reload; the frontend runs natively with `npm run dev` and a Vite proxy.
 
@@ -164,7 +164,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
   | all other endpoints | 60 |
 
 - When over a limit: 429 with a `Retry-After` header.
-- Limits are configuration, not hard-coded, so tests can lower them.
+- Limits are configuration, not hard-coded, so tests can lower them (a settings class in `app/core/config.py`, environment variables with the `RATELIMIT_` prefix).
 
 **Auth** (ADR 0003)
 - Sign-up and login use email + password. Sign-up takes JSON `{ email, password }`. Login takes form fields (`username` holds the email, `password`), because Swagger's Authorize box posts a form (FastAPI `OAuth2PasswordBearer`), so Swagger can sign in with no frontend. Passwords are hashed with argon2. A password must be 8 to 128 characters (no character-class rules); the maximum stops a huge password from costing the server CPU on every hash. Email is stored lowercase, so the same address in another case is a duplicate (409).
@@ -186,13 +186,14 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 - At most 2048 characters.
 
 ### Schema
-- **accounts**: id, email (unique, stored lowercase), password_hash, created_at.
-- **links**: short_code (primary key, 7 chars), destination_url, account_id (nullable FK → accounts), created_at, expires_at (nullable; set only for anonymous), click_count (bigint, default 0; the flushed total).
+Table names are singular (`fastapi.md`, renamed by migration 0005).
+- **account**: id, email (unique, stored lowercase), password_hash, created_at.
+- **link**: short_code (primary key, 7 chars), destination_url, account_id (nullable FK → account), created_at, expires_at (nullable; set only for anonymous), click_count (bigint, default 0; the flushed total).
 - **Postgres sequence**: the counter used as hash input for Short Code generation.
 
 ### API contract
 
-All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). That includes the redirect `GET /api/v1/urls/{short_code}`. The public domain maps `/{short_code}` to it with a Vercel rewrite (ADR 0004), so the backend path never shows in the Short Link a Creator shares. Resource paths are nouns (`/urls`); the HTTP method is the verb.
+All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). That includes the redirect `GET /api/v1/urls/{short_code}`. The public domain maps `/{short_code}` to it with a Vercel rewrite (ADR 0004), so the backend path never shows in the Short Link a Creator shares. Resource paths are nouns (`/urls`); the HTTP method is the verb. Every error body is `{ "detail": "<message>" }`. Swagger (`/docs`) is served only when `ENVIRONMENT=local`; production hides it.
 
 | Method | Path | Auth | Success | Errors |
 |---|---|---|---|---|
@@ -211,7 +212,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 ### Deployment topology (ADR 0004)
 - React app on Vercel. FastAPI, Celery worker, Celery beat, Postgres and two Redis (Key Value) instances on Render.
 - Vercel rewrites forward `/api/*` to Render, and `/:short_code` to `/api/v1/urls/:short_code` on Render.
-- The public base URL used in `short_url` is configuration (`PUBLIC_BASE_URL`). In production it is the Vercel domain. In local development it is the backend redirect route, `http://localhost:8000/api/v1/urls`, so a copied Short Link works without a proxy.
+- The public base URL used in `short_url` is configuration (`LINKS_PUBLIC_BASE_URL`). In production it is the Vercel domain. In local development it is the backend redirect route, `http://localhost:8000/api/v1/urls`, so a copied Short Link works without a proxy.
 
 ### Build order
 1. Backend, verified through Swagger.
@@ -221,10 +222,10 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 ## Testing Decisions
 
 - **Good tests check external behavior**: HTTP status codes, response bodies and headers, and what a later request observes. They do not assert on internal function calls. Redis keys, TTLs and Postgres query counts are checked only where that is the behavior being built (the redirect cache in ticket 04, the refresh-token keys in ticket 05), and then through the smallest possible look. Expected values are literals from this spec, never read from the code under test (see `.claude/rules/testing.md`).
-- **Seam 1, the HTTP API (main seam)**: pytest with an async HTTP client against the FastAPI app, using real Postgres and real Redis from Docker Compose (no mocks). It covers shortening, validation, redirect (302/404/410), Click Counts, listing, ownership, deletion, sign-up/login/refresh/logout/rotation and reuse rejection, rate limiting (with lowered limits from configuration), and the 429 + Retry-After response.
+- **Seam 1, the HTTP API (main seam)**: pytest with an async HTTP client against the FastAPI app, using real Postgres and real Redis from Docker Compose (no mocks). A failure that cannot be produced otherwise (an unreachable Redis or Postgres, a refused write) is simulated by swapping the injected client with `app.dependency_overrides`. It covers shortening, validation, redirect (302/404/410), Click Counts, listing, ownership, deletion, sign-up/login/refresh/logout/rotation and reuse rejection, rate limiting (with lowered limits from configuration), and the 429 + Retry-After response.
 - **Seam 2, Celery task functions**: tests call `flush_click_counts`, `delete_expired_links` and `delete_link` directly as plain functions (no worker, no beat), then check the effect through Seam 1. Examples: Click Count unchanged after a flush; an expired Short Link returns 404 after cleanup; a deleted Short Link returns 404.
 - **Clock control**: a time-freezing library (`time-machine`) moves "now" forward to test the 10-day Expiry, the 15-minute access token and the 7-day refresh token, with no clock seam added to the code.
-- **Short Code collision path**: tested through Seam 1 by forcing a conflict (e.g. pre-inserting the code the next counter value would produce, or patching the generator) and asserting that creation still succeeds with a different Short Code.
+- **Short Code collision path**: tested through Seam 1 by forcing a conflict (pre-inserting the codes the next counter values would produce; the generator is not patched) and asserting that creation still succeeds with a different Short Code.
 - **Isolation**: each test gets a clean database and flushed Redis instances (main and cache).
 - **Prior art**: none. This is a new repo, so these tests set the pattern.
 - **Frontend**: no automated tests in v1. It is checked by hand.

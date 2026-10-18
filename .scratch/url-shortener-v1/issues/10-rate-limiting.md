@@ -1,6 +1,6 @@
 # 10: Rate limiting
 
-**What to build:** Every endpoint is rate limited with a sliding window counter in Redis. The client key is the Account ID when a valid access token is present, otherwise the client IP, read from `X-Forwarded-For` and trusted only from configured proxy addresses (Uvicorn proxy headers). Limits come from settings. Defaults per minute: redirect 100, shorten 10 anonymous / 30 Account, login 5, everything else 60. Over the limit → 429 with `Retry-After`. See ADR 0004 for why the forwarded IP matters.
+**What to build:** Every endpoint is rate limited with a sliding window counter in Redis. The client key is the Account ID when a valid access token is present, otherwise the client IP, read from `X-Forwarded-For` and trusted only from configured proxy addresses (Uvicorn proxy headers). Limits come from a settings class in `app/core/config.py` (environment variables with the `RATELIMIT_` prefix); the limiter lives in `app/services/ratelimit.py` and is applied as a dependency (`app/dependencies/ratelimit.py`). Defaults per minute: redirect 100, shorten 10 anonymous / 30 Account, login 5, everything else 60. Over the limit → 429 with `Retry-After`. See ADR 0004 for why the forwarded IP matters.
 
 **Blocked by:** 05
 

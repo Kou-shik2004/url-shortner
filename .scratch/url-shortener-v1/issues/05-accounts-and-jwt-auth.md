@@ -6,7 +6,7 @@
 
 **Status:** done
 
-- [x] `accounts` table (email unique, stored lowercase) via migration
+- [x] `account` table (email unique, stored lowercase) via migration (the table was `accounts` until migration 0005)
 - [x] `POST /api/v1/auth/signup` → 201 + access token + refresh cookie; duplicate email (any case) → 409; password outside 8-128 characters or invalid email → 422
 - [x] `POST /api/v1/auth/login` (form fields `username` = email, and `password`, so Swagger's Authorize box works) → 200 + tokens; wrong password or unknown email → 401 with the same message
 - [x] `GET /api/v1/auth/me` with a valid Bearer token → 200 `{email, created_at}`; missing/invalid/expired → 401

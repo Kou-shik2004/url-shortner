@@ -6,7 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] `account_id` (nullable FK) and `click_count` (default 0) columns via migration
+- [ ] `account_id` (nullable FK to `account`) and `click_count` (default 0) columns on `link` via migration
+- [ ] Ownership is a dependency chained on the `short_code` path variable (`fastapi.md`, Chain dependencies); another Account's link raises the links not-found error (`app/exceptions/links.py`)
 - [ ] `POST /api/v1/urls` with a valid Bearer token → Short Link owned by the Account, `expires_at` null
 - [ ] Same request without a token still creates an anonymous, expiring link (02/03 unchanged)
 - [ ] `GET /api/v1/urls` → only the caller's Short Links, newest first, with short_code, short_url, destination_url, created_at, click_count

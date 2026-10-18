@@ -6,7 +6,7 @@
 
 **Status:** done
 
-- [x] `links` table + Short Code sequence created by migration
+- [x] `link` table + Short Code sequence created by migration (the table was `links` until migration 0005 made table names singular)
 - [x] `POST /api/v1/urls {url}` → 201 with short_code, short_url (public base URL + code), destination_url, created_at, expires_at (null for now)
 - [x] Same Destination URL shortened twice → two different Short Codes
 - [x] Short Codes are exactly 7 chars from `0-9a-zA-Z`
@@ -15,7 +15,7 @@
 - [x] `GET /api/v1/urls/{short_code}` → 302 with `Location` = Destination URL; unknown → 404
 
 ## Agent verifies
-- Integration tests (HTTP seam) for every criterion above, including a forced collision (pre-insert the code the next sequence value would produce, or patch the generator) that still returns 201 with a different code.
+- Integration tests (HTTP seam) for every criterion above, including a forced collision (pre-insert the code the next sequence value would produce; the generator is not patched) that still returns 201 with a different code.
 - Unit tests for the Short Code generator: deterministic for the same input, 7 chars, valid alphabet.
 
 ## You verify

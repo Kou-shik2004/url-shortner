@@ -3,7 +3,7 @@
 Redis holds two kinds of data with opposite needs. The redirect cache is a copy of Postgres: losing any entry is harmless, so it should evict freely under memory pressure. Everything else (pending Click counters, the Celery queue, rate-limit counters, refresh token IDs) is the only copy of its data and must never be evicted. Eviction policy is set per instance, so one instance forces a compromise (`volatile-lfu`, which can still evict refresh token IDs). We therefore run two instances:
 
 - **main Redis** (`REDIS_URL`): Click counters, Celery broker, rate limits, refresh token IDs. `maxmemory-policy noeviction`: if memory ever fills, writes fail loudly instead of silently dropping data.
-- **cache Redis** (`CACHE_REDIS_URL`): redirect cache entries and "not found" markers only. A `maxmemory` limit with `allkeys-lfu`, so popular Short Links stay cached and rare ones are dropped.
+- **cache Redis** (`LINKS_CACHE_REDIS_URL`, a links setting): redirect cache entries and "not found" markers only. A `maxmemory` limit with `allkeys-lfu`, so popular Short Links stay cached and rare ones are dropped.
 
 ## Considered options
 

@@ -8,7 +8,8 @@
 
 - [ ] Render services: web (api, runs migrations on deploy), worker, beat, Postgres, two Key Value instances (main `noeviction`, cache `allkeys-lfu`)
 - [ ] Vercel project with rewrites for `/api/*` and `/:short_code` → `/api/v1/urls/:short_code`; SPA routes still work
-- [ ] Env vars set on both platforms (secrets not committed); deploy steps documented in the README
+- [ ] Env vars set on both platforms (secrets not committed): on Render `ENVIRONMENT=production`, `DATABASE_URL`, `REDIS_URL`, `AUTH_JWT_SECRET`, `LINKS_PUBLIC_BASE_URL`, `LINKS_CACHE_REDIS_URL` (and the `RATELIMIT_` values if changed); deploy steps documented in the README
+- [ ] Swagger (`/docs`, `/openapi.json`) returns 404 on the live site
 - [ ] `short_url` in responses uses the Vercel domain
 - [ ] Refresh cookie works on the live site (login survives reload) in Chrome and Safari
 - [ ] Rate limiting keys on the real client IP, not Vercel's

@@ -8,7 +8,7 @@
 
 - [ ] Each 302 redirect increments the counter; 404/410 do not
 - [ ] Redirect path performs no Postgres writes
-- [ ] `flush_click_counts` task scheduled every 60s by beat
+- [ ] `flush_click_counts` task (in `app/tasks/clicks.py`) scheduled every 60s by beat; Celery tasks use sync access, so this ticket adds psycopg v3 back to the dependencies
 - [ ] Flush is atomic per counter; Clicks during a flush are counted in the next flush, never lost or double-counted
 - [ ] List/detail Click Count = flushed + pending, identical before and after a flush
 

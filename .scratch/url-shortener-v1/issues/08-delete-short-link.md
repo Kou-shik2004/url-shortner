@@ -7,7 +7,7 @@
 **Status:** ready-for-agent
 
 - [ ] `DELETE /api/v1/urls/{code}` → 202 for own link; 404 for another Account's, anonymous, or unknown; 401 without a token
-- [ ] `delete_link` task removes the row, cache key and counter key
+- [ ] `delete_link` task (in `app/tasks/links.py`) removes the row, cache key and counter key
 - [ ] After the task: redirect → 404; the link is gone from `GET /api/v1/urls`
 - [ ] Deleting the same link twice is safe (second call 404, task is idempotent)
 
