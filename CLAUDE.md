@@ -8,6 +8,7 @@ URL shortener, personal project. Monorepo: `backend/` (FastAPI + Celery) and `fr
 
 - `engineering.md`: YAGNI, framework-first, debugging, stale docs, working notes.
 - `git.md`: commit format, one commit per ticket, no AI attribution.
+- `testing.md`: tests must be able to fail; expected values from the spec, edge-case review, mutmut.
 
 ## Requirements and references (read when relevant)
 

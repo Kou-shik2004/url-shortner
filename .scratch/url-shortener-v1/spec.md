@@ -167,7 +167,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 - Limits are configuration, not hard-coded, so tests can lower them.
 
 **Auth** (ADR 0003)
-- Sign-up and login use email + password. Passwords are hashed with argon2 or bcrypt.
+- Sign-up and login use email + password. Sign-up takes JSON `{ email, password }`. Login takes form fields (`username` holds the email, `password`), because Swagger's Authorize box posts a form (FastAPI `OAuth2PasswordBearer`), so Swagger can sign in with no frontend. Passwords are hashed with argon2. A password must be 8 to 128 characters (no character-class rules); the maximum stops a huge password from costing the server CPU on every hash. Email is stored lowercase, so the same address in another case is a duplicate (409).
 - Access token: JWT, 15 minutes, returned in the response body. The frontend keeps it in memory and sends it as `Authorization: Bearer`.
 - Refresh token: JWT with a unique ID (`jti`), 7 days, set as an httpOnly, Secure, SameSite=Lax cookie scoped to the auth path.
 - Each `jti` is stored in Redis with a TTL equal to the token lifetime.
@@ -201,7 +201,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 | GET | `/api/v1/urls/{short_code}/stats` | required, owner | 200 same shape | 401, 404 |
 | DELETE | `/api/v1/urls/{short_code}` | required, owner | 202 Accepted | 401, 404 |
 | POST | `/api/v1/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie | 409 email taken, 422 |
-| POST | `/api/v1/auth/login` `{ email, password }` | — | 200, plus access token and refresh cookie | 401, 429 |
+| POST | `/api/v1/auth/login` form fields `username` (the email), `password` | — | 200, plus access token and refresh cookie | 401, 429 |
 | POST | `/api/v1/auth/refresh` | refresh cookie | 200 new access token, rotated cookie | 401 |
 | POST | `/api/v1/auth/logout` | refresh cookie | 204 | — |
 | GET | `/api/v1/auth/me` | required | 200 `{ email, created_at }` | 401 |
@@ -220,7 +220,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 
 ## Testing Decisions
 
-- **Good tests check external behavior only**: HTTP status codes, response bodies and headers, and what a later request observes. They never assert on Redis key names, SQL rows or internal function calls. Internals can then be refactored freely.
+- **Good tests check external behavior**: HTTP status codes, response bodies and headers, and what a later request observes. They do not assert on internal function calls. Redis keys, TTLs and Postgres query counts are checked only where that is the behavior being built (the redirect cache in ticket 04, the refresh-token keys in ticket 05), and then through the smallest possible look. Expected values are literals from this spec, never read from the code under test (see `.claude/rules/testing.md`).
 - **Seam 1, the HTTP API (main seam)**: pytest with an async HTTP client against the FastAPI app, using real Postgres and real Redis from Docker Compose (no mocks). It covers shortening, validation, redirect (302/404/410), Click Counts, listing, ownership, deletion, sign-up/login/refresh/logout/rotation and reuse rejection, rate limiting (with lowered limits from configuration), and the 429 + Retry-After response.
 - **Seam 2, Celery task functions**: tests call `flush_click_counts`, `delete_expired_links` and `delete_link` directly as plain functions (no worker, no beat), then check the effect through Seam 1. Examples: Click Count unchanged after a flush; an expired Short Link returns 404 after cleanup; a deleted Short Link returns 404.
 - **Clock control**: a time-freezing library (`time-machine`) moves "now" forward to test the 10-day Expiry, the 15-minute access token and the 7-day refresh token, with no clock seam added to the code.

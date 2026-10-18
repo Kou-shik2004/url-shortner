@@ -12,7 +12,9 @@ from app.services.short_code import ALPHABET, LENGTH
 
 # Stops a Short Link from pointing at this service, which could loop forever.
 def _reject_own_domain(url: AnyUrl) -> AnyUrl:
-    if url.host == urlparse(settings.public_base_url).hostname:
+    assert url.host is not None  # host_required below guarantees it; this only narrows the type
+    # "localhost." (trailing dot) is the same host as "localhost", so the dot is ignored.
+    if url.host.rstrip(".") == urlparse(settings.public_base_url).hostname:
         raise ValueError("Destination URL must not point at this service")
     return url
 

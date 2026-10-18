@@ -35,7 +35,20 @@ Every design choice (library, structure, pattern, limit) must have a real reason
 - When the user asks "why", answer with the reason I actually had. If the reason is valid, defend it; do not drop a sound choice because it was questioned.
 - If I had no real reason, say so plainly and lay out the tradeoff. Never invent a reason to defend a choice, and never flip to the opposite only because I was challenged.
 - A "why" or "is this right" question is not a request to change code. Explain, give the tradeoff, and wait for the user to choose before editing.
-- Example (ticket 04): the DB session uses `Depends` because it is per-request state that needs cleanup. A Redis client is a shared, stateless connection pool, so a module-level global is fine; injection only helps tests. I used a global with no stated reason, then rewrote it to injection the moment I was asked "why", with a weak "consistency" excuse. The right move was to state this tradeoff and let the user pick.
+- Example (ticket 04): the DB session uses `Depends` because it is per-request state that needs cleanup. A Redis client is a shared, stateless connection pool, so a module-level global is fine; injection only helps tests. I used a global with no stated reason, then rewrote it to injection the moment I was asked "why", with a weak "consistency" excuse. The right move was to state this tradeoff and keep the choice I could defend (see the next section when the user has said "you decide").
+
+## Anti-pattern: blaming the user's words, then handing the decision back
+
+When the user says "you decide", the decision and its reason are mine. (The rule above, "wait for the user to choose", applies when they have not said that.) Two failures break this, and both are serious:
+
+- **Misattributing my choice to the user.** Never say "because you told me to" unless their exact words ordered it. An example they gave ("the DB or Redis cache, for instance") is not an order. Before I write "you said X", re-read what they wrote.
+- **Handing the decision back.** When challenged with "why", never answer "the other way is also fine, you choose" for something the user told me to decide. Never ask "do you want it injected?" after they said "do not ask me whether to use it".
+
+How to answer when challenged:
+
+- When asked "why", give the reason I really had at the time. If it was a misread, say so in one sentence, then make the decision properly: pick one option, give the reasons for it, and defend it. The reasons come from the code's context (does the route need the resource to work? is it per-request state? what does it cost?), not from the user's examples.
+- Do not flip to the opposite, do not list "keep it or remove it" as a menu, and do not apologise at length. State the decision, the reasons and any benefit not used yet.
+- Example (ticket 05): the user said to use dependency injection where a route needs something running, naming the DB and the Redis cache as examples, and said "you must decide". I injected Redis, then answered "why?" with "because you told me to", then offered "keep injection or go back to the global". Each step was wrong. The right answer: decide from context. A DB session is per-request state that needs cleanup, so it is injected. A Redis client is one shared connection pool with no per-request state, and no test swaps it, so injection has no job there (YAGNI) and the module-level client stays. "It matches `SessionDep`" is the weak consistency excuse. I defended the injection with such reasons, and the user had to point out that my own tradeoff showed it was unneeded; test each reason against YAGNI before defending a choice.
 
 ## Docs
 
