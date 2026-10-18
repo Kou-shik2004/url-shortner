@@ -16,21 +16,19 @@ below is mine to do and prove. No step may be skipped because "the tests pass".
    test and see it fail before the code exists.
 3. When the code is done, review it line by line. For every branch, boundary, input variant and
    failure path with no test, write one (failing first if the code is new).
-4. Run `docker compose run --rm api mutmut run`, then `mutmut results`, and `mutmut show <name>`
-   for each survivor. A survivor is a change to the code that no test noticed. For each one
-   either add a test or write the reason no test is needed (for example: the change has no
-   effect on behavior). There is no score target.
-5. Prove the finished tests can fail: break the code in the way the ticket is most likely to go
-   wrong (a wrong limit, a missing check, a swapped comparison), see the matching test fail, then
-   restore the code. mutmut does this in bulk; do at least one by hand for the main rule too.
-6. End the ticket summary with only what the Creator needs to decide or know: the mutmut result
-   (killed / survived), each accepted survivor with its reason, rules the spec left open, and any
+4. Prove the finished tests can fail, by hand: for every main rule of the ticket, break the code
+   in the way it is most likely to go wrong (a wrong limit, a missing check, a swapped
+   comparison, `>=` turned into `>`), run the matching tests, see at least one fail, then restore
+   the code. A break that no test notices gets a new test, or a written reason it has no effect
+   on behavior. (There is no mutation tool, decided 2026-10-19.)
+5. End the ticket summary with only what the Creator needs to decide or know: which breaks were
+   tried and caught, any break left uncaught with its reason, rules the spec left open, and any
    part of the ticket I could not test and why. No test-by-test table; the Creator will not read it.
 
 ## Where expected values come from
 
 - Expected values come from the spec, the ticket or a calculation done outside the app, as a
-  literal. Never from an app constant (`links.ANONYMOUS_LIFETIME`), never by repeating the
+  literal. Never from an app constant (`app.constants.links.ANONYMOUS_LIFETIME`), never by repeating the
   expression the code uses (`f"{base}/{code}"`), never from the response being tested
   (`expires_at` read from the create response to decide when a link is gone).
 - A test needs a worked example: a known input with a known answer (a pinned Short Code, an
@@ -67,9 +65,8 @@ below is mine to do and prove. No step may be skipped because "the tests pass".
 ## How tests run
 
 - Real Postgres and Redis from Compose. Do not mock them. Simulating a failure that cannot be
-  produced otherwise (an unreachable Redis, a refused write) is allowed and is not a mock.
+  produced otherwise (an unreachable Redis, a refused write) is allowed and is not a mock; do it
+  with `app.dependency_overrides` (`fastapi.md`, Testing).
 - Use `pytest.mark.parametrize` for input tables, with accepted and rejected cases together.
 - Every assertion checks a specific status code, header or body value. `is not None` and
   `!= 500` are not assertions.
-- `mutmut` is an agent step, not a CI job: CI only reports and a slow job nobody reads helps no
-  one. `mutants/` is generated and ignored by git, ruff, mypy, pytest and Docker.

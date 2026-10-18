@@ -4,11 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 URL shortener, personal project. Monorepo: `backend/` (FastAPI + Celery) and `frontend/` (React + Vite).
 
-## Rules (`.claude/rules/`, loaded every session)
+## Rules and standards (`.claude/rules/`)
 
-- `engineering.md`: YAGNI, framework-first, debugging, stale docs, working notes.
-- `git.md`: commit format, one commit per ticket, no AI attribution.
-- `testing.md`: tests must be able to fail; expected values from the spec, edge-case review, mutmut.
+Each file has one job. They are written not to overlap; if two ever seem to clash, raise it instead of picking one.
+
+| File | Loads | Kind | What it covers |
+|---|---|---|---|
+| `git.md` | every session | Hard rule | Commit format, commit only after approval, never push, no AI attribution |
+| `testing.md` | every session | Hard rule | Required test workflow per ticket: red first, edge cases, breaking the code by hand, where expected values come from |
+| `anti-patterns.md` | every session | Hard rule | How I treat the Creator's words: docs never beat the Creator, no invented reasons, no flip-flopping, no blaming, no handing a decision back |
+| `engineering.md` | every session | Judgment | Whether code should exist (YAGNI), framework first, debugging, every decision needs a reason, stale docs |
+| `fastapi.md` | `backend/**/*.py` | Standard | How backend code is written: async, Pydantic, dependencies, DB, migrations, API docs, tests; the folder layout follows project size (by layer here, ADR 0006) |
+
+- Hard rules are followed every time. Judgment rules are applied with thought; the examples show the idea, not literal wording.
+- A standard applies whenever the code being written touches that area. `engineering.md` decides whether code exists; `fastapi.md` decides how it is written.
+
+## Which source wins
+
+1. The Creator's current words.
+2. The rules and standards above.
+3. Project docs: spec, tickets, ADRs, `docs/project-structure.md`. They were written before any code existed and are a rough plan. When the Creator, a standard or the code shows a better choice, update every doc that states the old decision in the same change, so the docs stay the single source of truth. Example: Redis was split into main and cache instances during ticket 01 (ADR 0005).
 
 ## Requirements and references (read when relevant)
 
@@ -17,10 +32,6 @@ URL shortener, personal project. Monorepo: `backend/` (FastAPI + Celery) and `fr
 - Domain glossary: `CONTEXT.md`. Use its terms in code, tests and tickets; never say "user" (it is Creator, Account or Visitor).
 - Decisions: `docs/adr/`.
 - `docs/current_idea.md` is an early draft, superseded by the spec.
-
-## Spec and tickets are a rough plan
-
-The spec, tickets and ADRs were written before any code existed. Treat them as a starting plan that implementation refines. When building shows a better choice, raise it; once agreed, update every doc that states the old decision (spec, ADRs, later tickets) in the same change, so the docs stay the single source of truth. Example: Redis was split into main and cache instances during ticket 01 (ADR 0005).
 
 ## Agent skills
 
