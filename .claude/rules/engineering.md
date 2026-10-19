@@ -32,6 +32,12 @@ a design question, not a nicety: don't write retry logic if the client has it, a
 Celery exists, validation Pydantic already does, and so on. When reviewing hand-rolled code, ask
 whether it should exist at all, not only whether it is correct.
 
+**Check current docs before writing library code.** Before writing or recommending code that
+uses a library's API (FastAPI, SQLAlchemy, Pydantic, Celery, redis-py, React, Vite, and so on),
+fetch that library's current docs with the Context7 CLI (`npx ctx7@latest library`, then
+`npx ctx7@latest docs`; the steps are in the global `context7.md` rule). Write the code from what
+the docs say, not from memory. If the docs show the API has changed, follow the docs.
+
 ## Debugging
 
 Diagnose from the first false assumption. When something breaks, find the actual wrong
