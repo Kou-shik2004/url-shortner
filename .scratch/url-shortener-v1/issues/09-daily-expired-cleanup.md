@@ -8,7 +8,7 @@
 
 - [ ] `delete_expired_links` (in `app/tasks/links.py`) scheduled daily by beat
 - [ ] Deletes only links with `expires_at` in the past; leaves unexpired and Account links
-- [ ] Removes their cache keys (cache Redis) and counter keys (main Redis)
+- [ ] Removes their cache keys (cache Redis) and counter keys (general Redis)
 - [ ] After cleanup, an expired Short Link returns 404 (before cleanup it was 410)
 - [ ] Safe to run repeatedly and on an empty table
 

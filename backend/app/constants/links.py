@@ -19,8 +19,13 @@ MAX_ATTEMPTS = 5
 NOT_FOUND_MARKER = "not-found"
 NOT_FOUND_TTL = timedelta(seconds=60)
 
+# Beat moves pending Click counts into Postgres this often (spec, ADR 0001). It is also the retry:
+# a flush that fails because Postgres is down runs again one interval later.
+FLUSH_INTERVAL = timedelta(seconds=60)
+
 
 class ErrorCode(StrEnum):
     SHORT_LINK_NOT_FOUND = "Short Link not found"
     SHORT_LINK_EXPIRED = "Short Link expired"
     SHORT_CODE_CONFLICT = "Could not generate a unique Short Code"
+    CLICK_COUNTS_UNAVAILABLE = "Click Counts are unavailable right now"

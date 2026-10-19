@@ -23,7 +23,7 @@ Each file has one job. They are written not to overlap; if two ever seem to clas
 
 1. The Creator's current words.
 2. The rules and standards above.
-3. Project docs: spec, tickets, ADRs, `docs/project-structure.md`. They were written before any code existed and are a rough plan. When the Creator, a standard or the code shows a better choice, update every doc that states the old decision in the same change, so the docs stay the single source of truth. Example: Redis was split into main and cache instances during ticket 01 (ADR 0005).
+3. Project docs: spec, tickets, ADRs, `docs/project-structure.md`. They were written before any code existed and are a rough plan. When the Creator, a standard or the code shows a better choice, update every doc that states the old decision in the same change, so the docs stay the single source of truth. Example: Redis was split into general and cache instances during ticket 01 (ADR 0005).
 
 ## Requirements and references (read when relevant)
 

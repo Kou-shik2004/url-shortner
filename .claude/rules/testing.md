@@ -66,7 +66,9 @@ below is mine to do and prove. No step may be skipped because "the tests pass".
 
 - Real Postgres and Redis from Compose. Do not mock them. Simulating a failure that cannot be
   produced otherwise (an unreachable Redis, a refused write) is allowed and is not a mock; do it
-  with `app.dependency_overrides` (`fastapi.md`, Testing).
+  with `app.dependency_overrides` (`fastapi.md`, Testing). Celery-side code has no dependency
+  injection, so its service functions take their clients as arguments and tests pass the failing
+  client directly (ticket 07's flush tests).
 - Use `pytest.mark.parametrize` for input tables, with accepted and rejected cases together.
 - Every assertion checks a specific status code, header or body value. `is not None` and
   `!= 500` are not assertions.

@@ -27,5 +27,5 @@ class Link(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Expiry: set only for anonymous Short Links, null means it never expires.
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Clicks already flushed from Redis by ticket 07's task; always 0 until then.
+    # Clicks already flushed by flush_click_counts; pending Clicks are in the general Redis.
     click_count: Mapped[int] = mapped_column(BigInteger, server_default="0")

@@ -33,7 +33,7 @@ async def _redis_status(redis: Redis) -> DependencyStatus:
 @router.get(
     "/health",
     summary="Check Postgres and Redis",
-    description="Reports `ok` or `down` for Postgres and the main Redis. "
+    description="Reports `ok` or `down` for Postgres and the general Redis. "
     "Answers 503 with the same body when either one is down.",
     responses={
         status.HTTP_503_SERVICE_UNAVAILABLE: {

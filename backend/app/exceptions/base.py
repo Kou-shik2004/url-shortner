@@ -19,6 +19,12 @@ class ServerError(DetailedHTTPException):
     STATUS_CODE = status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
+class ServiceUnavailable(DetailedHTTPException):
+    """A service the request needs is down for now; the client can try again later."""
+
+    STATUS_CODE = status.HTTP_503_SERVICE_UNAVAILABLE
+
+
 class NotFound(DetailedHTTPException):
     STATUS_CODE = status.HTTP_404_NOT_FOUND
 

@@ -3,31 +3,38 @@
 # - POST /urls creates a Short Link, owned by the Account when a Bearer token is sent.
 # - GET /urls lists the signed-in Account's Short Links, newest first.
 # - GET /urls/{short_code}/stats shows one of the signed-in Account's Short Links.
-# - GET /urls/{short_code} is the route a Visitor opens: 302 to the Destination URL. The public
-#   domain maps /{short_code} to this path (Vercel rewrite, ADR 0004).
+# - GET /urls/{short_code} is the route a Visitor opens: counts a Click, then 302 to the
+#   Destination URL. The public domain maps /{short_code} to this path (Vercel rewrite, ADR 0004).
 from fastapi import APIRouter, status
 from fastapi.responses import RedirectResponse
 
 from app.core.database import SessionDep
+from app.core.redis import RedisDep
 from app.dependencies.auth import CurrentAccountDep, OptionalAccountDep
 from app.dependencies.links import OwnedLinkDep, RedirectTargetDep
 from app.models.link import Link
 from app.schemas.error import ErrorResponse
-from app.schemas.link import LinkCreate, LinkResponse, LinkStatsResponse
+from app.schemas.link import LinkCreate, LinkResponse, LinkStatsResponse, ShortCode
+from app.services import clicks as clicks_service
 from app.services import links as links_service
 
 router = APIRouter(prefix="/urls", tags=["urls"])
 
 _UNAUTHORIZED = {"model": ErrorResponse, "description": "Not signed in or token rejected"}
+_CLICK_COUNTS_UNAVAILABLE = {
+    "model": ErrorResponse,
+    "description": "The general Redis is down, so Click Counts cannot be read",
+}
 
 
-def _to_stats(link: Link) -> LinkStatsResponse:
+def _to_stats(link: Link, pending: int) -> LinkStatsResponse:
     return LinkStatsResponse(
         short_code=link.short_code,
         short_url=links_service.short_url(link.short_code),
         destination_url=link.destination_url,
         created_at=link.created_at,
-        click_count=link.click_count,
+        # Flushed total plus the Clicks still waiting in Redis, so the number is current.
+        click_count=link.click_count + pending,
     )
 
 
@@ -66,41 +73,56 @@ async def create_link(
 @router.get(
     "",
     summary="List my Short Links",
-    description="The signed-in Account's Short Links, newest first, with their Click Counts.",
-    responses={status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED},
+    description="The signed-in Account's Short Links, newest first, with their Click Counts "
+    "(flushed total plus Clicks not yet flushed, so the number is current).",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
+        status.HTTP_503_SERVICE_UNAVAILABLE: _CLICK_COUNTS_UNAVAILABLE,
+    },
 )
-async def list_links(account: CurrentAccountDep, session: SessionDep) -> list[LinkStatsResponse]:
-    return [_to_stats(link) for link in await links_service.list_account_links(session, account.id)]
+async def list_links(
+    account: CurrentAccountDep, session: SessionDep, redis: RedisDep
+) -> list[LinkStatsResponse]:
+    links = await links_service.list_account_links(session, account.id)
+    pending = await clicks_service.pending_clicks(redis, [link.short_code for link in links])
+    return [_to_stats(link, count) for link, count in zip(links, pending, strict=True)]
 
 
 @router.get(
     "/{short_code}/stats",
     summary="One of my Short Links",
-    description="A Short Link of the signed-in Account with its Click Count. Another Account's "
-    "Short Link, or an anonymous one, is 404 like an unknown Short Code. A malformed Short Code "
-    "is 422.",
+    description="A Short Link of the signed-in Account with its current Click Count. Another "
+    "Account's Short Link, or an anonymous one, is 404 like an unknown Short Code. A malformed "
+    "Short Code is 422.",
     responses={
         status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
         status.HTTP_404_NOT_FOUND: {
             "model": ErrorResponse,
             "description": "Unknown Short Code, or not this Account's Short Link",
         },
+        status.HTTP_503_SERVICE_UNAVAILABLE: _CLICK_COUNTS_UNAVAILABLE,
     },
 )
-async def link_stats(link: OwnedLinkDep) -> LinkStatsResponse:
-    return _to_stats(link)
+async def link_stats(link: OwnedLinkDep, redis: RedisDep) -> LinkStatsResponse:
+    [pending] = await clicks_service.pending_clicks(redis, [link.short_code])
+    return _to_stats(link, pending)
 
 
 @router.get(
     "/{short_code}",
     status_code=status.HTTP_302_FOUND,
     summary="Open a Short Link",
-    description="Redirects to the Destination URL. A malformed Short Code is 422.",
+    description="Redirects to the Destination URL and counts one Click. A malformed Short Code "
+    "is 422.",
     responses={
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Unknown Short Code"},
         status.HTTP_410_GONE: {"model": ErrorResponse, "description": "Short Link expired"},
     },
 )
-async def redirect(link: RedirectTargetDep) -> RedirectResponse:
+async def redirect(
+    short_code: ShortCode, link: RedirectTargetDep, redis: RedisDep
+) -> RedirectResponse:
+    # Counted only here, after the dependency passed, so 404/410/422 never count a Click.
+    await clicks_service.record_click(redis, short_code)
     # 302, not 301, so browsers do not cache the redirect and every Click reaches us.
     return RedirectResponse(link.destination_url, status_code=status.HTTP_302_FOUND)

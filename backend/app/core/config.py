@@ -11,16 +11,24 @@ from app.constants.common import Environment
 class Config(BaseSettings):
     # Plain postgresql:// URL (the form Render gives); the asyncpg URL below is derived from it.
     DATABASE_URL: PostgresDsn
-    # Main Redis: refresh tokens now; Click counters, Celery and rate limits later (ADR 0005).
+    # General Redis: Click counters, Celery queue, refresh tokens; rate limits later (ADR 0005).
     REDIS_URL: RedisDsn
     # Production by default, so a missing variable never exposes Swagger on the live site.
     ENVIRONMENT: Environment = Environment.PRODUCTION
 
     @property
     def async_database_url(self) -> str:
+        return self._database_url_for("postgresql+asyncpg")
+
+    @property
+    def sync_database_url(self) -> str:
+        """psycopg 3 URL for Celery tasks, which use sync database access (spec)."""
+        return self._database_url_for("postgresql+psycopg")
+
+    def _database_url_for(self, drivername: str) -> str:
         return (
             make_url(str(self.DATABASE_URL))
-            .set(drivername="postgresql+asyncpg")
+            .set(drivername=drivername)
             .render_as_string(hide_password=False)
         )
 

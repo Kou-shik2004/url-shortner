@@ -103,7 +103,7 @@ It ships in three phases:
 
 ### Local development and deployment (phases 1 and 3)
 
-53. As the developer, I want one Docker Compose command to start the API, Celery worker, Celery beat, Postgres and both Redis instances (main and cache; the cache instance is added in ticket 04), so that local development matches production.
+53. As the developer, I want one Docker Compose command to start the API, Celery worker, Celery beat, Postgres and both Redis instances (general and cache; the cache instance is added in ticket 04), so that local development matches production.
 54. As the developer, I want database migrations, so that the schema changes safely across environments.
 55. As a Visitor, I want Short Links on one clean public domain (the Vercel domain), so that links look trustworthy.
 56. As the developer, I want the frontend, the API and the Short Links all served through one site, so that the refresh-token cookie is first-party and isn't blocked by the browser (see ADR 0004).
@@ -113,7 +113,7 @@ It ships in three phases:
 Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Account, Visitor, Click, Click Count, Expiry. Decisions follow ADRs 0001-0005.
 
 ### Stack
-- Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, two Redis instances (main and cache, ADR 0005), Celery (worker + beat), React + Vite (TypeScript).
+- Python + FastAPI, SQLAlchemy 2.0 + Alembic, Postgres, two Redis instances (general and cache, ADR 0005), Celery (worker + beat), React + Vite (TypeScript).
 - Backend code follows the standard in `.claude/rules/fastapi.md`. The full library list, the folder structure (monorepo `backend/` + `frontend/`, backend grouped by layer in the `app` package because the project has one developer and a few small areas, ADR 0006; every other rule of `fastapi.md` applies), the per-area settings and the quality gates (ruff, mypy, ESLint, tsc) are recorded in `docs/project-structure.md`.
 - API uses async database/Redis access (asyncpg, `redis.asyncio`); Celery tasks use sync access (psycopg v3, sync redis).
 - Local development: Docker Compose for the backend (api, worker, beat, postgres, redis, redis-cache) with hot reload; the frontend runs natively with `npm run dev` and a Vite proxy.
@@ -137,7 +137,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 - Look up the Short Code in the cache Redis.
 - On a miss, read Postgres and populate the cache (cache-aside). The cache entry holds the Destination URL and the Expiry.
 - Cache TTL: for Short Links with an Expiry, the TTL ends at the Expiry. Account Short Links have no TTL and rely on eviction.
-- The cache Redis has a `maxmemory` limit and `maxmemory-policy allkeys-lfu`. It holds only cache entries and "not found" markers. Everything else (Click counters, Celery queue, rate limits, refresh token IDs) lives in the main Redis with `noeviction` (ADR 0005, decided during ticket 01).
+- The cache Redis has a `maxmemory` limit and `maxmemory-policy allkeys-lfu`. It holds only cache entries and "not found" markers. Everything else (Click counters, Celery queue, rate limits, refresh token IDs) lives in the general Redis with `noeviction` (ADR 0005, decided during ticket 01).
 - Validate the Short Code with Pydantic first: exactly 7 characters from `0-9a-zA-Z`, otherwise 422 (a well-formed code that does not exist is 404). Malformed codes never reach the cache or Postgres.
 - Compare the current time with the Expiry on every redirect. If expired, return 410.
 - If the Short Code is unknown, return 404. Also cache a short-lived "not found" marker so repeated lookups of bad codes don't hit Postgres.
@@ -145,9 +145,16 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 - The redirect handler never writes to Postgres.
 
 **Click counter**
-- Redis key per Short Code, holding the pending (unflushed) Click count.
-- The flush task must take and reset each counter atomically (e.g. `GETDEL` or `RENAME` to a temp key) before adding the value to Postgres, so that no Clicks are lost between the read and the reset.
+- Redis key `clicks:{short_code}` per Short Code in the general Redis, holding the pending (unflushed) Click count.
+- The flush task finds the counters with `SCAN`, takes and resets each one atomically with `GETDEL`, then adds the values to Postgres in one transaction, so that no Clicks are lost between the read and the reset. Overlapping flushes are safe: `GETDEL` gives each count to one flush only.
 - Reading a Click Count returns the Postgres stored count plus the pending Redis count.
+- Accepted brief dip: a read that runs while a flush is between `GETDEL` and its Postgres commit sees that flush's Clicks in neither place, so that one response is low; the next read is right and no Click is lost. Avoiding it would need a lock across Redis and Postgres, which Click Counts (analytics) do not justify.
+- Failures (decided in ticket 07): Click Counts are analytics, so an approximate count is acceptable.
+  - General Redis down at a redirect: the redirect still answers 302 and that Click is lost (logged). If Redis was only hung, it may still run the INCR when it recovers; the client never retries, so a Click is never counted twice.
+  - General Redis failing in the middle of a flush: the counts already taken in that flush are lost (within ADR 0001's accepted loss for Redis failures).
+  - General Redis down when reading Click Counts (list, stats): 503 `Click Counts are unavailable right now`, never a too-low number.
+  - Postgres down during a flush: the taken counts are put back in Redis (`INCRBY`) and the flush fails; beat runs it again every 60 seconds until Postgres is back.
+  - Both Redis clients give up after 0.5 s (connect and each command), so a hung Redis takes the same fallback as a dead one instead of blocking the request.
 
 **Rate limiter**
 - Sliding window counter in Redis (current + previous window, weighted), applied to every endpoint.
@@ -176,7 +183,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 
 **Background tasks (Celery)**
 - `flush_click_counts`: every 60 seconds (beat). Moves pending Redis counts into Postgres.
-- `delete_expired_links`: daily (beat). Deletes Short Links whose Expiry has passed, their cache keys (cache Redis) and their counter keys (main Redis).
+- `delete_expired_links`: daily (beat). Deletes Short Links whose Expiry has passed, their cache keys (cache Redis) and their counter keys (general Redis).
 - `delete_link`: queued when an Account deletes a Short Link. Deletes the row, the cache key and the counter key. The Short Link may keep redirecting until this task runs, which is normally a few seconds (an accepted trade-off).
 
 **URL validation**
@@ -226,7 +233,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 - **Seam 2, Celery task functions**: tests call `flush_click_counts`, `delete_expired_links` and `delete_link` directly as plain functions (no worker, no beat), then check the effect through Seam 1. Examples: Click Count unchanged after a flush; an expired Short Link returns 404 after cleanup; a deleted Short Link returns 404.
 - **Clock control**: a time-freezing library (`time-machine`) moves "now" forward to test the 10-day Expiry, the 15-minute access token and the 7-day refresh token, with no clock seam added to the code.
 - **Short Code collision path**: tested through Seam 1 by forcing a conflict (pre-inserting the codes the next counter values would produce; the generator is not patched) and asserting that creation still succeeds with a different Short Code.
-- **Isolation**: each test gets a clean database and flushed Redis instances (main and cache).
+- **Isolation**: each test gets a clean database and flushed Redis instances (general and cache).
 - **Prior art**: none. This is a new repo, so these tests set the pattern.
 - **Frontend**: no automated tests in v1. It is checked by hand.
 - **CI**: GitHub Actions runs the backend checks and tests on every pull request and push to `main` when backend files change (ticket 14); the frontend workflow runs ESLint, `tsc` and the build (ticket 11). CI only reports; there is no branch protection.

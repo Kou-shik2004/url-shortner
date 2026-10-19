@@ -9,7 +9,7 @@ Monorepo: `backend/` (FastAPI + Celery) and `frontend/` (React + Vite) side by s
 ```
 url-shortner/
 ├── CLAUDE.md  CONTEXT.md  README.md
-├── docker-compose.yml        # api, worker, beat, postgres, redis (main), redis-cache (ADR 0005)
+├── docker-compose.yml        # api, worker, beat, postgres, redis (general), redis-cache (ADR 0005)
 ├── .env.example
 ├── .github/     workflows/ (backend.yml; frontend.yml added in ticket 11)
 ├── docker/      postgres/ (init script that creates the test database)
@@ -20,7 +20,7 @@ url-shortner/
 │   ├── alembic/              # async migrations, files named YYYY-MM-DD_slug.py
 │   ├── app/
 │   │   ├── main.py           # app factory, lifespan, router registration, docs hidden in production
-│   │   ├── core/             # config (settings classes), database (engine, SessionDep), redis (main + cache
+│   │   ├── core/             # config (settings classes), database (engine, SessionDep), redis (general + cache
 │   │   │                     # clients, RedisDep, CacheRedisDep), security (hashing, JWT), celery_app
 │   │   ├── models/           # SQLAlchemy: base (Base + naming convention), account, link
 │   │   ├── schemas/          # Pydantic: auth, link, health, error (ErrorResponse)
@@ -29,7 +29,7 @@ url-shortner/
 │   │   ├── exceptions/       # base (HTTP error bases), auth, links
 │   │   ├── constants/        # common (API_PREFIX, Environment), auth, links (incl. ErrorCode)
 │   │   ├── routers/          # HTTP routes: auth, health, links
-│   │   └── tasks/            # Celery tasks: ping; click flush, cleanup, delete in tickets 07-09
+│   │   └── tasks/            # Celery tasks: ping, clicks (flush); cleanup, delete in tickets 08-09
 │   └── tests/                # pytest integration tests, one file per area
 └── frontend/
     ├── package.json  vite.config.ts (dev proxy)  vercel.json (rewrites)
@@ -44,7 +44,7 @@ Each layer folder holds one file per area, created only when it has content. Rou
 
 - Imports between layers name the module: `from app.services import auth as auth_service`.
 - Errors: services and dependencies raise an exception from `exceptions/` (subclass of a base in `exceptions/base.py`, message from the area's `ErrorCode` in `constants/`); routes have no try/except. The body is FastAPI's `{"detail": "..."}`.
-- Shared clients (DB session, main Redis, cache Redis) are injected with `Annotated[T, Depends(...)]`, so tests swap them with `app.dependency_overrides`.
+- Shared clients (DB session, general Redis, cache Redis) are injected with `Annotated[T, Depends(...)]`, so tests swap them with `app.dependency_overrides`.
 
 ## Settings
 
@@ -60,9 +60,9 @@ Swagger (`/docs`, `/redoc`, `/openapi.json`) is served only when `ENVIRONMENT=lo
 
 ## Stack and tooling
 
-- **Backend:** Python 3.13, uv, FastAPI + uvicorn, pydantic-settings, SQLAlchemy 2.0 (async) + Alembic (async template), asyncpg, redis-py (`redis.asyncio`), Celery with Redis broker, PyJWT, pwdlib[argon2], python-multipart (form fields for login). Ticket 07 adds psycopg v3 and sync redis for Celery tasks.
+- **Backend:** Python 3.13, uv, FastAPI + uvicorn, pydantic-settings, SQLAlchemy 2.0 (async) + Alembic (async template), asyncpg, redis-py (`redis.asyncio`), Celery with Redis broker, PyJWT, pwdlib[argon2], python-multipart (form fields for login). Celery tasks use sync access: psycopg v3 (`psycopg[binary]`, added in ticket 07) and the sync client of the same redis-py package.
 - **Database naming:** singular `lower_snake` table names (`account`, `link`), `_at` for datetimes, and the naming convention on `Base.metadata` for every index and constraint. Every migration has a working `downgrade()`.
-- **Tests:** pytest, pytest-asyncio, httpx async client, time-machine. Real Postgres + Redis from Compose; no mocks of our own infrastructure; failures are simulated with `app.dependency_overrides`. There is no mutation tool (decided 2026-10-19); each ticket proves its tests can fail by breaking the code by hand. Rules: `.claude/rules/testing.md`.
+- **Tests:** pytest, pytest-asyncio, httpx async client, time-machine. Real Postgres + Redis from Compose; no mocks of our own infrastructure; failures are simulated with `app.dependency_overrides`, or, for Celery-side service functions that take their clients as arguments, by passing a failing client directly. There is no mutation tool (decided 2026-10-19); each ticket proves its tests can fail by breaking the code by hand. Rules: `.claude/rules/testing.md`.
 - **Quality gates:** ruff (lint + format) and mypy for the backend; ESLint + `tsc` for the frontend. Run them as part of every ticket's "Agent verifies".
 - **CI:** GitHub Actions, one workflow per area (`backend.yml`, `frontend.yml`), each filtered by path so it runs only when its files change. Runs on pull requests and pushes to `main`. The backend workflow builds the image and runs the quality gates and pytest through Docker Compose. CI only reports; no branch protection.
 - **Frontend:** TypeScript, React, Vite, react-router, Tailwind CSS. Playwright for browser verification.
