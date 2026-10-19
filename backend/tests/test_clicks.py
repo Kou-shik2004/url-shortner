@@ -5,10 +5,8 @@
 import asyncio
 import logging
 import os
-from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from typing import Any
-from urllib.parse import urlparse
 
 import pytest
 import redis
@@ -20,16 +18,10 @@ from sqlalchemy.exc import OperationalError
 
 from app.core.celery_app import celery_app
 from app.core.database import engine, sync_engine
-from app.core.redis import (
-    get_cache_redis,
-    get_redis,
-    make_redis,
-    redis_client,
-    sync_redis_client,
-)
-from app.main import app
+from app.core.redis import redis_client, sync_redis_client
 from app.services import clicks as clicks_service
 from app.tasks.clicks import flush_click_counts
+from tests.conftest import dead_general_redis, use_cache_redis, use_general_redis
 
 URLS = "/api/v1/urls"
 CLICKS_LOGGER = "app.services.clicks"
@@ -295,26 +287,6 @@ async def test_clicks_survive_a_flush_while_postgres_is_down(client: AsyncClient
     assert await flushed_count(code) == 5
 
 
-def use_general_redis(replacement: AsyncRedis) -> None:
-    async def get_replacement() -> AsyncRedis:
-        return replacement
-
-    app.dependency_overrides[get_redis] = get_replacement
-
-
-def use_cache_redis(replacement: AsyncRedis) -> None:
-    async def get_replacement() -> AsyncRedis:
-        return replacement
-
-    app.dependency_overrides[get_cache_redis] = get_replacement
-
-
-def dead_general_redis() -> AsyncRedis:
-    """The test general Redis address, but on a port where nothing listens."""
-    url = urlparse(os.environ["TEST_REDIS_URL"])
-    return make_redis(url._replace(netloc=f"{url.hostname}:1").geturl())
-
-
 async def test_redirect_still_works_when_the_general_redis_is_down(
     client: AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -342,24 +314,6 @@ async def test_click_counts_are_unavailable_when_the_general_redis_is_down(
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Click Counts are unavailable right now"}
-
-
-@pytest.fixture
-async def hung_redis() -> AsyncIterator[AsyncRedis]:
-    """A client built like the app's, talking to a server that accepts connections and never
-    answers: a hung Redis, not a dead one."""
-
-    async def never_answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        await reader.read()  # waits until the client goes away
-
-    server = await asyncio.start_server(never_answer, "127.0.0.1", 0)
-    port = server.sockets[0].getsockname()[1]
-    client = make_redis(f"redis://127.0.0.1:{port}/0")
-    yield client
-    await client.aclose()
-    server.close()
-    server.close_clients()
-    await server.wait_closed()
 
 
 @pytest.mark.parametrize("hung", ["general", "cache"])

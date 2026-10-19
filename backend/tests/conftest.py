@@ -1,5 +1,6 @@
 # backend/tests/conftest.py
-# Shared pytest setup: test database and Redis, migrations, clean state per test, HTTP client.
+# Shared pytest setup: test database and Redis, migrations, clean state per test, HTTP client,
+# and the dead and hung Redis clients that simulate an outage.
 import os
 
 # Point the app at the test database and the test Redis dbs before any app module reads settings.
@@ -12,17 +13,26 @@ os.environ["LINKS_PUBLIC_BASE_URL"] = "http://localhost:8000/api/v1/urls"
 os.environ["AUTH_JWT_SECRET"] = "test-secret-test-secret-test-secret"
 os.environ["ENVIRONMENT"] = "local"
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from redis.asyncio import Redis as AsyncRedis
 from sqlalchemy import event, text
 
 from app.core.database import engine
-from app.core.redis import cache_redis_client, redis_client
+from app.core.redis import (
+    cache_redis_client,
+    get_cache_redis,
+    get_redis,
+    make_redis,
+    redis_client,
+)
 from app.main import app
 from app.models.base import Base
 
@@ -70,3 +80,44 @@ def postgres_queries() -> Iterator[list[str]]:
     event.listen(engine.sync_engine, "before_cursor_execute", record)
     yield statements
     event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+
+# ---- a failing Redis (fastapi.md, Testing: swap the injected client) ------------------------
+
+
+def use_general_redis(replacement: AsyncRedis) -> None:
+    async def get_replacement() -> AsyncRedis:
+        return replacement
+
+    app.dependency_overrides[get_redis] = get_replacement
+
+
+def use_cache_redis(replacement: AsyncRedis) -> None:
+    async def get_replacement() -> AsyncRedis:
+        return replacement
+
+    app.dependency_overrides[get_cache_redis] = get_replacement
+
+
+def dead_general_redis() -> AsyncRedis:
+    """The test general Redis address, but on a port where nothing listens."""
+    url = urlparse(os.environ["TEST_REDIS_URL"])
+    return make_redis(url._replace(netloc=f"{url.hostname}:1").geturl())
+
+
+@pytest.fixture
+async def hung_redis() -> AsyncIterator[AsyncRedis]:
+    """A client built like the app's, talking to a server that accepts connections and never
+    answers: a hung Redis, not a dead one."""
+
+    async def never_answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read()  # waits until the client goes away
+
+    server = await asyncio.start_server(never_answer, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    client = make_redis(f"redis://127.0.0.1:{port}/0")
+    yield client
+    await client.aclose()
+    server.close()
+    server.close_clients()
+    await server.wait_closed()

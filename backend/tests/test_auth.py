@@ -1,18 +1,26 @@
 # backend/tests/test_auth.py
-# Tests for ticket 05: sign-up, login, /me, refresh with rotation, and logout.
+# Tests for ticket 05: sign-up, login, /me, refresh with rotation, and logout; and for ticket 15:
+# the same routes while the general Redis is down.
+import asyncio
+import logging
+import os
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import jwt
 import pytest
 import time_machine
 from httpx import ASGITransport, AsyncClient, Response
+from redis.asyncio import Redis as AsyncRedis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import text
 
 from app.core.config import auth_settings
 from app.core.database import engine
 from app.core.redis import redis_client as redis
 from app.main import app, create_app
+from tests.conftest import dead_general_redis, use_general_redis
 
 EMAIL = "creator@example.com"
 PASSWORD = "correct-horse"
@@ -508,3 +516,138 @@ async def test_rotation_leaves_one_key_and_logout_leaves_none(auth_client: Async
 
     await auth_client.post(f"{AUTH}/logout")
     assert await refresh_keys() == []
+
+
+# ---- general Redis down (ticket 15) ----------------------------------------------------------
+# A down general Redis costs only the refresh token, never sign-in: the access token needs no
+# Redis. Refresh answers 503, because the cookie is still valid once Redis is back.
+
+AUTH_LOGGER = "app.services.auth"
+
+
+class SetFailsRedis(AsyncRedis):
+    """The test general Redis, but every SET fails: Redis goes down between the GETDEL and the
+    SET of a refresh."""
+
+    async def set(self, *args: Any, **kwargs: Any) -> Any:
+        raise RedisConnectionError("Redis went down")
+
+
+async def test_login_works_without_a_refresh_cookie_when_the_general_redis_is_down(
+    auth_client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    await signup(auth_client)
+    auth_client.cookies.clear()
+    use_general_redis(dead_general_redis())
+
+    with caplog.at_level(logging.WARNING, logger=AUTH_LOGGER):
+        response = await login(auth_client)
+
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    assert (await me(auth_client, response.json()["access_token"])).json()["email"] == EMAIL
+    assert "signed in without a refresh token" in caplog.text
+
+
+async def test_wrong_password_is_still_401_when_the_general_redis_is_down(
+    auth_client: AsyncClient,
+) -> None:
+    await signup(auth_client)
+    use_general_redis(dead_general_redis())
+
+    response = await login(auth_client, password="wrong-horse")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid email or password"}
+
+
+async def test_signup_works_without_a_refresh_cookie_when_the_general_redis_is_down(
+    auth_client: AsyncClient,
+) -> None:
+    use_general_redis(dead_general_redis())
+
+    response = await signup(auth_client)
+
+    assert response.status_code == 201
+    assert "set-cookie" not in response.headers
+    assert (await me(auth_client, response.json()["access_token"])).json()["email"] == EMAIL
+    # Redis is back: the Account exists exactly once and signs in with a refresh cookie.
+    app.dependency_overrides.clear()
+    assert (await signup(auth_client)).status_code == 409
+    again = await login(auth_client)
+    assert again.status_code == 200
+    assert REFRESH_COOKIE in again.cookies
+
+
+async def test_refresh_is_503_when_the_general_redis_is_down_and_the_cookie_survives(
+    auth_client: AsyncClient,
+) -> None:
+    await signup(auth_client)
+    use_general_redis(dead_general_redis())
+
+    response = await auth_client.post(f"{AUTH}/refresh")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Refresh is unavailable right now"}
+    assert "set-cookie" not in response.headers
+    # Redis is back: nothing was spent, so the same cookie still refreshes.
+    app.dependency_overrides.clear()
+    assert (await auth_client.post(f"{AUTH}/refresh")).status_code == 200
+
+
+async def test_refresh_gives_an_access_token_but_no_cookie_when_redis_fails_after_the_getdel(
+    auth_client: AsyncClient,
+) -> None:
+    cookie = (await signup(auth_client)).cookies[REFRESH_COOKIE]
+    set_fails = SetFailsRedis.from_url(os.environ["TEST_REDIS_URL"], decode_responses=True)
+    use_general_redis(set_fails)
+
+    response = await auth_client.post(f"{AUTH}/refresh")
+
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    assert (await me(auth_client, response.json()["access_token"])).json()["email"] == EMAIL
+    # The old token was spent by the GETDEL, so it is not accepted again.
+    app.dependency_overrides.clear()
+    use_refresh_cookie(auth_client, cookie)
+    assert (await auth_client.post(f"{AUTH}/refresh")).status_code == 401
+    await set_fails.aclose()
+
+
+async def test_logout_is_204_and_clears_the_cookie_when_the_general_redis_is_down(
+    auth_client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    await signup(auth_client)
+    use_general_redis(dead_general_redis())
+
+    with caplog.at_level(logging.WARNING, logger=AUTH_LOGGER):
+        response = await auth_client.post(f"{AUTH}/logout")
+
+    assert response.status_code == 204
+    cookie = response.headers["set-cookie"].lower()
+    assert cookie.startswith(f"{REFRESH_COOKIE}=")
+    assert "max-age=0" in cookie
+    assert "refresh token not revoked" in caplog.text
+
+
+async def test_me_works_when_the_general_redis_is_down(auth_client: AsyncClient) -> None:
+    token = (await signup(auth_client)).json()["access_token"]
+    use_general_redis(dead_general_redis())
+
+    response = await me(auth_client, token)
+
+    assert response.status_code == 200
+    assert response.json()["email"] == EMAIL
+
+
+async def test_login_does_not_wait_forever_on_a_hung_general_redis(
+    auth_client: AsyncClient, hung_redis: AsyncRedis
+) -> None:
+    await signup(auth_client)
+    use_general_redis(hung_redis)
+
+    # 2 s: far above a working login, so only a Redis call that never gives up fails this.
+    response = await asyncio.wait_for(login(auth_client), timeout=2)
+
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers

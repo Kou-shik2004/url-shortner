@@ -180,6 +180,11 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 - Each `jti` is stored in Redis with a TTL equal to the token lifetime.
 - On refresh: check that the `jti` exists, delete it, then issue a new access token and a new refresh token (rotation). A `jti` that isn't in Redis is rejected.
 - Logout deletes the `jti` and clears the cookie.
+- General Redis down (ticket 15): it costs only the refresh token, never sign-in, because the access token needs no Redis.
+  - Login (correct password) and sign-up: 200 / 201 with an access token and no refresh cookie (logged). The Account signs in again when the access token expires. A refresh token is never stored later.
+  - Refresh: 503 `Refresh is unavailable right now`. Nothing was spent, so the same cookie works again once Redis is back. If Redis fails after the `jti` was deleted, the reply is 200 with an access token and no new cookie; the old cookie is spent and gets 401 later.
+  - Logout: still 204 and the cookie is cleared, but the `jti` cannot be deleted (logged); it ends with its 7-day TTL. Accepted: a copied cookie keeps working until then, only during an outage.
+  - The access-token check never uses Redis, so signed-in requests keep working.
 
 **Background tasks (Celery)**
 - `flush_click_counts`: every 60 seconds (beat). Moves pending Redis counts into Postgres.
@@ -208,9 +213,9 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 | GET | `/api/v1/urls` | required | 200 list of `{ short_code, short_url, destination_url, created_at, click_count }` | 401 |
 | GET | `/api/v1/urls/{short_code}/stats` | required, owner | 200 same shape | 401, 404 |
 | DELETE | `/api/v1/urls/{short_code}` | required, owner | 202 Accepted | 401, 404 |
-| POST | `/api/v1/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie | 409 email taken, 422 |
-| POST | `/api/v1/auth/login` form fields `username` (the email), `password` | — | 200, plus access token and refresh cookie | 401, 429 |
-| POST | `/api/v1/auth/refresh` | refresh cookie | 200 new access token, rotated cookie | 401 |
+| POST | `/api/v1/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie (no cookie while the general Redis is down) | 409 email taken, 422 |
+| POST | `/api/v1/auth/login` form fields `username` (the email), `password` | — | 200, plus access token and refresh cookie (no cookie while the general Redis is down) | 401, 429 |
+| POST | `/api/v1/auth/refresh` | refresh cookie | 200 new access token, rotated cookie (no new cookie if the general Redis fails after the old token was spent) | 401, 503 general Redis down |
 | POST | `/api/v1/auth/logout` | refresh cookie | 204 | — |
 | GET | `/api/v1/auth/me` | required | 200 `{ email, created_at }` | 401 |
 | GET | `/api/v1/health` | — | 200 `{ postgres, redis }`, each `"ok"` or `"down"` | 503 same body when either is down |

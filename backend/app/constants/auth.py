@@ -21,3 +21,4 @@ class ErrorCode(StrEnum):
     INVALID_CREDENTIALS = "Invalid email or password"
     INVALID_REFRESH_TOKEN = "Invalid refresh token"
     NOT_AUTHENTICATED = "Not authenticated"
+    REFRESH_UNAVAILABLE = "Refresh is unavailable right now"

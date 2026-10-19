@@ -9,6 +9,8 @@
 - [ ] Sign-up, login, logout pages with error messages (409, 401, 429)
 - [ ] Access token kept in memory only (not localStorage); refresh cookie handled by the browser
 - [ ] Reloading the page keeps you signed in (silent refresh); after logout, reload shows signed out
+- [ ] Refresh answering 503 (general Redis down, ticket 15) is treated as signed out: show login. Login then works, but sets no refresh cookie until Redis is back
+- [ ] Check here what ticket 15 left open: Swagger's Authorize box never calls refresh, so the refresh flow is first tested end to end in this ticket
 - [ ] Dashboard lists Short Links with short_url, destination_url, created_at, Click Count
 - [ ] Delete with confirmation → link disappears from the list
 - [ ] Shortening while signed in creates a link with no Expiry shown
