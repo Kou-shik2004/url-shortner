@@ -24,6 +24,7 @@ def test_every_route_lives_under_api_v1() -> None:
         "/api/v1/health",
         "/api/v1/urls",
         "/api/v1/urls/{short_code}",
+        "/api/v1/urls/{short_code}/stats",
     }
 
 

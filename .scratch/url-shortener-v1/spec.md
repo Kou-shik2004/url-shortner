@@ -188,7 +188,7 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
 ### Schema
 Table names are singular (`fastapi.md`, renamed by migration 0005).
 - **account**: id, email (unique, stored lowercase), password_hash, created_at.
-- **link**: short_code (primary key, 7 chars), destination_url, account_id (nullable FK → account), created_at, expires_at (nullable; set only for anonymous), click_count (bigint, default 0; the flushed total).
+- **link**: short_code (primary key, 7 chars), destination_url, account_id (nullable FK → account, `ON DELETE RESTRICT`: an Account's links, and their Redis copies, must be deleted first; index on `(account_id, created_at)` for the list), created_at, expires_at (nullable; set only for anonymous), click_count (bigint, default 0; the flushed total).
 - **Postgres sequence**: the counter used as hash input for Short Code generation.
 
 ### API contract
@@ -197,7 +197,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 
 | Method | Path | Auth | Success | Errors |
 |---|---|---|---|---|
-| POST | `/api/v1/urls` `{ url }` | optional | 201 `{ short_code, short_url, destination_url, created_at, expires_at }` | 422 validation, 429 |
+| POST | `/api/v1/urls` `{ url }` | optional (no token: anonymous; a token sent but rejected: 401) | 201 `{ short_code, short_url, destination_url, created_at, expires_at }` | 401, 422 validation, 429 |
 | GET | `/api/v1/urls` | required | 200 list of `{ short_code, short_url, destination_url, created_at, click_count }` | 401 |
 | GET | `/api/v1/urls/{short_code}/stats` | required, owner | 200 same shape | 401, 404 |
 | DELETE | `/api/v1/urls/{short_code}` | required, owner | 202 Accepted | 401, 404 |

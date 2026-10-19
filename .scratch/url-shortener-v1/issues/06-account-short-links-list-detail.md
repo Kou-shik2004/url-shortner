@@ -4,15 +4,15 @@
 
 **Blocked by:** 02, 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `account_id` (nullable FK to `account`) and `click_count` (default 0) columns on `link` via migration
-- [ ] Ownership is a dependency chained on the `short_code` path variable (`fastapi.md`, Chain dependencies); another Account's link raises the links not-found error (`app/exceptions/links.py`)
-- [ ] `POST /api/v1/urls` with a valid Bearer token → Short Link owned by the Account, `expires_at` null
-- [ ] Same request without a token still creates an anonymous, expiring link (02/03 unchanged)
-- [ ] `GET /api/v1/urls` → only the caller's Short Links, newest first, with short_code, short_url, destination_url, created_at, click_count
-- [ ] `GET /api/v1/urls/{code}/stats` → 200 for own link; 404 for another Account's link, an anonymous link, or an unknown code
-- [ ] Both endpoints → 401 without a valid token
+- [x] `account_id` (nullable FK to `account`, `ON DELETE RESTRICT`) and `click_count` (default 0) columns on `link` via migration, with an index on `(account_id, created_at)` for the list
+- [x] Ownership is a dependency chained on the `short_code` path variable (`fastapi.md`, Chain dependencies); another Account's link raises the links not-found error (`app/exceptions/links.py`)
+- [x] `POST /api/v1/urls` with a valid Bearer token → Short Link owned by the Account, `expires_at` null
+- [x] Same request without a token still creates an anonymous, expiring link (02/03 unchanged); a token that is sent but rejected is 401, never anonymous (Creator, 2026-10-19)
+- [x] `GET /api/v1/urls` → only the caller's Short Links, newest first, with short_code, short_url, destination_url, created_at, click_count
+- [x] `GET /api/v1/urls/{code}/stats` → 200 for own link; 404 for another Account's link, an anonymous link, or an unknown code
+- [x] Both endpoints → 401 without a valid token
 
 ## Agent verifies
 - Integration tests with two Accounts (A and B) and one anonymous link: A sees only A's links; A gets 404 on B's and the anonymous link.

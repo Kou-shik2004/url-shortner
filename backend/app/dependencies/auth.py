@@ -1,6 +1,7 @@
 # backend/app/dependencies/auth.py
-# Route dependencies: `CurrentAccountDep` (the Account behind the Bearer access token, or 401)
-# and `RefreshClaimsDep` (the claims of a valid refresh cookie, or 401).
+# Route dependencies: `CurrentAccountDep` (the Account behind the Bearer access token, or 401),
+# `OptionalAccountDep` (the same, or None without a token) and `RefreshClaimsDep` (the claims of
+# a valid refresh cookie, or 401).
 from typing import Annotated, Any
 
 import jwt
@@ -19,17 +20,27 @@ from app.models.account import Account
 _oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{API_PREFIX}/auth/login", auto_error=False)
 
 
-async def get_current_account(
+async def get_optional_account(
     token: Annotated[str | None, Depends(_oauth2_scheme)],
     session: SessionDep,
-) -> Account:
+) -> Account | None:
+    """None without a token (anonymous). A token that is sent but rejected is 401, never None,
+    so a Creator with an old token is told to refresh instead of being treated as anonymous."""
     if token is None:
-        raise AccessTokenRejected
+        return None
     try:
         claims = security.decode_token(token, "access")
     except jwt.InvalidTokenError:
         raise AccessTokenRejected from None
     account = await session.get(Account, int(claims["sub"]))
+    if account is None:
+        raise AccessTokenRejected
+    return account
+
+
+async def get_current_account(
+    account: Annotated[Account | None, Depends(get_optional_account)],
+) -> Account:
     if account is None:
         raise AccessTokenRejected
     return account
@@ -47,5 +58,6 @@ async def valid_refresh_claims(
         raise InvalidRefreshToken from None
 
 
+OptionalAccountDep = Annotated[Account | None, Depends(get_optional_account)]
 CurrentAccountDep = Annotated[Account, Depends(get_current_account)]
 RefreshClaimsDep = Annotated[dict[str, Any], Depends(valid_refresh_claims)]

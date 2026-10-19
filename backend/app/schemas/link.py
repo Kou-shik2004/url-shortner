@@ -40,3 +40,13 @@ class LinkResponse(BaseModel):
     destination_url: str
     created_at: datetime
     expires_at: datetime | None
+
+
+class LinkStatsResponse(BaseModel):
+    """One of an Account's Short Links, in the list and in the stats route (spec API table)."""
+
+    short_code: str
+    short_url: str
+    destination_url: str
+    created_at: datetime
+    click_count: int
