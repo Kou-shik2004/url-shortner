@@ -1,6 +1,6 @@
 # backend/app/core/redis.py
 # The two Redis clients (ADR 0005) and the dependencies that hand them to routes, plus the sync
-# general Redis client that Celery tasks use.
+# sync clients that Celery tasks use.
 # One shared connection pool each per process; routes get them injected so tests can swap them
 # (fastapi.md, Testing).
 from typing import Annotated, Any
@@ -32,8 +32,11 @@ redis_client = make_redis(str(settings.REDIS_URL))
 # Cache Redis: redirect cache entries and "not found" markers only.
 cache_redis_client = make_redis(str(links_settings.CACHE_REDIS_URL))
 
-# General Redis for Celery tasks, which are sync (spec). Connects lazily, like the async ones.
+# Both Redis again for Celery tasks, which are sync (spec). Connect lazily, like the async ones.
 sync_redis_client: redis.Redis = redis.Redis.from_url(str(settings.REDIS_URL), **_CLIENT_OPTIONS)
+sync_cache_redis_client: redis.Redis = redis.Redis.from_url(
+    str(links_settings.CACHE_REDIS_URL), **_CLIENT_OPTIONS
+)
 
 
 async def get_redis() -> Redis:

@@ -29,7 +29,7 @@ url-shortner/
 │   │   ├── exceptions/       # base (HTTP error bases), auth, links
 │   │   ├── constants/        # common (API_PREFIX, Environment), auth, links (incl. ErrorCode)
 │   │   ├── routers/          # HTTP routes: auth, health, links
-│   │   └── tasks/            # Celery tasks: ping, clicks (flush); cleanup, delete in tickets 08-09
+│   │   └── tasks/            # Celery tasks: ping, clicks (flush), links (delete); cleanup in ticket 09
 │   └── tests/                # pytest integration tests, one file per area
 └── frontend/
     ├── package.json  vite.config.ts (dev proxy)  vercel.json (rewrites)

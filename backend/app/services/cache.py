@@ -1,9 +1,11 @@
 # backend/app/services/cache.py
 # Redirect cache (cache-aside) in the cache Redis: look up a Short Code, fall back to Postgres on
 # a miss, and keep the result. Every lookup is logged, so the logs show Redis vs Postgres.
+# `forget` drops a deleted Short Link's entry.
 import logging
 from datetime import datetime
 
+import redis
 from pydantic import BaseModel
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -11,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.links import NOT_FOUND_MARKER, NOT_FOUND_TTL
 from app.models.link import Link
-from app.services import links as links_service
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,8 @@ async def get_redirect_target(
     except RedisError as error:
         # The cache is a copy of Postgres, so a down cache slows redirects but does not break them.
         logger.warning("cache Redis unavailable (%s): %s -> Postgres lookup", error, code)
-        return _to_cached(await links_service.get_link(session, code))
+        # session.get, not links_service.get_link: the links service imports this module.
+        return _to_cached(await session.get(Link, code))
 
     if cached == NOT_FOUND_MARKER:
         logger.info("cache hit (not-found marker): %s", code)
@@ -51,7 +53,7 @@ async def get_redirect_target(
         return CachedLink.model_validate_json(cached)
 
     logger.info("cache miss: %s -> Postgres lookup", code)
-    target = _to_cached(await links_service.get_link(session, code))
+    target = _to_cached(await session.get(Link, code))
     try:
         if target is None:
             await cache_redis.set(key, NOT_FOUND_MARKER, ex=NOT_FOUND_TTL)
@@ -61,3 +63,7 @@ async def get_redirect_target(
     except RedisError as error:
         logger.warning("cache Redis unavailable (%s): %s not cached", error, code)
     return target
+
+
+def forget(sync_cache_redis: redis.Redis, code: str) -> None:
+    sync_cache_redis.delete(_key(code))

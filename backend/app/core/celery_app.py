@@ -8,7 +8,7 @@ from app.core.config import settings
 celery_app = Celery(
     "url_shortener",
     broker=str(settings.REDIS_URL),
-    include=["app.tasks.ping", "app.tasks.clicks"],
+    include=["app.tasks.ping", "app.tasks.clicks", "app.tasks.links"],
 )
 
 celery_app.conf.beat_schedule = {

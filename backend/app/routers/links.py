@@ -3,9 +3,11 @@
 # - POST /urls creates a Short Link, owned by the Account when a Bearer token is sent.
 # - GET /urls lists the signed-in Account's Short Links, newest first.
 # - GET /urls/{short_code}/stats shows one of the signed-in Account's Short Links.
+# - DELETE /urls/{short_code} queues the deletion of one of the signed-in Account's Short Links.
 # - GET /urls/{short_code} is the route a Visitor opens: counts a Click, then 302 to the
 #   Destination URL. The public domain maps /{short_code} to this path (Vercel rewrite, ADR 0004).
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from app.core.database import SessionDep
@@ -17,10 +19,15 @@ from app.schemas.error import ErrorResponse
 from app.schemas.link import LinkCreate, LinkResponse, LinkStatsResponse, ShortCode
 from app.services import clicks as clicks_service
 from app.services import links as links_service
+from app.tasks.links import delete_link as delete_link_task
 
 router = APIRouter(prefix="/urls", tags=["urls"])
 
 _UNAUTHORIZED = {"model": ErrorResponse, "description": "Not signed in or token rejected"}
+_NOT_OWNED = {
+    "model": ErrorResponse,
+    "description": "Unknown Short Code, or not this Account's Short Link",
+}
 _CLICK_COUNTS_UNAVAILABLE = {
     "model": ErrorResponse,
     "description": "The general Redis is down, so Click Counts cannot be read",
@@ -96,16 +103,31 @@ async def list_links(
     "Short Code is 422.",
     responses={
         status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
-        status.HTTP_404_NOT_FOUND: {
-            "model": ErrorResponse,
-            "description": "Unknown Short Code, or not this Account's Short Link",
-        },
+        status.HTTP_404_NOT_FOUND: _NOT_OWNED,
         status.HTTP_503_SERVICE_UNAVAILABLE: _CLICK_COUNTS_UNAVAILABLE,
     },
 )
 async def link_stats(link: OwnedLinkDep, redis: RedisDep) -> LinkStatsResponse:
     [pending] = await clicks_service.pending_clicks(redis, [link.short_code])
     return _to_stats(link, pending)
+
+
+@router.delete(
+    "/{short_code}",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Delete one of my Short Links",
+    description="Queues the deletion and answers at once. The Short Link may keep redirecting for "
+    "a few seconds until the background task has removed it. Another Account's Short Link, or an "
+    "anonymous one, is 404 like an unknown Short Code. A malformed Short Code is 422.",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
+        status.HTTP_404_NOT_FOUND: _NOT_OWNED,
+    },
+)
+async def delete_link(link: OwnedLinkDep) -> Response:
+    # delay() publishes with a sync Redis client, so it runs in the threadpool, off the event loop.
+    await run_in_threadpool(delete_link_task.delay, link.short_code)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.get(

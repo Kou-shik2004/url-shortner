@@ -1,9 +1,10 @@
 # backend/app/services/links.py
 # Business logic for Short Links: create one (with collision retry), look one up, list an
-# Account's Short Links, and build the public Short Link URL.
+# Account's Short Links, delete one everywhere it is stored, and build the public Short Link URL.
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+import redis
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +12,8 @@ from app.constants.links import ANONYMOUS_LIFETIME, MAX_ATTEMPTS
 from app.core.config import links_settings
 from app.exceptions.links import ShortCodeConflict
 from app.models.link import Link, short_code_counter
+from app.services import cache as cache_service
+from app.services import clicks as clicks_service
 from app.services import short_code
 
 
@@ -46,6 +49,19 @@ async def get_link(session: AsyncSession, code: str) -> Link | None:
 async def list_account_links(session: AsyncSession, account_id: int) -> Sequence[Link]:
     statement = select(Link).where(Link.account_id == account_id).order_by(Link.created_at.desc())
     return (await session.scalars(statement)).all()
+
+
+def delete_link(
+    engine: Engine, sync_redis: redis.Redis, sync_cache_redis: redis.Redis, code: str
+) -> None:
+    """Remove the row, the redirect cache entry and the pending Click counter. Each step does
+    nothing when already done, so running it again (twice queued, or a retry) is safe."""
+    # The row goes first: with the cache entry gone first, a redirect in between would read the
+    # row from Postgres and cache the Short Link again.
+    with engine.begin() as conn:
+        conn.execute(delete(Link).where(Link.short_code == code))
+    cache_service.forget(sync_cache_redis, code)
+    clicks_service.discard_pending(sync_redis, code)
 
 
 def short_url(code: str) -> str:

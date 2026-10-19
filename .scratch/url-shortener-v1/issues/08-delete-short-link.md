@@ -4,12 +4,12 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `DELETE /api/v1/urls/{code}` → 202 for own link; 404 for another Account's, anonymous, or unknown; 401 without a token
-- [ ] `delete_link` task (in `app/tasks/links.py`) removes the row, cache key and counter key
-- [ ] After the task: redirect → 404; the link is gone from `GET /api/v1/urls`
-- [ ] Deleting the same link twice is safe (second call 404, task is idempotent)
+- [x] `DELETE /api/v1/urls/{code}` → 202 for own link; 404 for another Account's, anonymous, or unknown; 401 without a token
+- [x] `delete_link` task (in `app/tasks/links.py`) removes the row, cache key and counter key
+- [x] After the task: redirect → 404; the link is gone from `GET /api/v1/urls`
+- [x] Deleting the same link twice is safe (second call 404, task is idempotent)
 
 ## Agent verifies
 - Integration tests: create, warm the cache (redirect once), DELETE → 202, call `delete_link` directly → redirect 404, list no longer contains it, Click Count endpoint 404.
