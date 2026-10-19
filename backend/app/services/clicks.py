@@ -1,7 +1,8 @@
 # backend/app/services/clicks.py
 # Click counting (ADR 0001): each redirect increments a per-Short-Code counter in the general
 # Redis, Click Counts add these pending counts to the flushed total in Postgres, and the flush
-# moves the pending counts into Postgres. A deleted Short Link's pending count is discarded.
+# moves the pending counts into Postgres. A deleted or expired Short Link's pending count is
+# discarded.
 import logging
 from typing import cast
 
@@ -42,8 +43,8 @@ async def pending_clicks(redis: Redis, codes: list[str]) -> list[int]:
     return [int(count) if count is not None else 0 for count in counts]
 
 
-def discard_pending(sync_redis: redis.Redis, code: str) -> None:
-    sync_redis.delete(_key(code))
+def discard_pending(sync_redis: redis.Redis, *codes: str) -> None:
+    sync_redis.delete(*(_key(code) for code in codes))
 
 
 def flush_pending(sync_redis: redis.Redis, engine: Engine) -> None:

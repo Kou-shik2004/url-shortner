@@ -1,7 +1,7 @@
 # backend/app/services/cache.py
 # Redirect cache (cache-aside) in the cache Redis: look up a Short Code, fall back to Postgres on
 # a miss, and keep the result. Every lookup is logged, so the logs show Redis vs Postgres.
-# `forget` drops a deleted Short Link's entry.
+# `forget` drops the entries of deleted or expired Short Links.
 import logging
 from datetime import datetime
 
@@ -65,5 +65,5 @@ async def get_redirect_target(
     return target
 
 
-def forget(sync_cache_redis: redis.Redis, code: str) -> None:
-    sync_cache_redis.delete(_key(code))
+def forget(sync_cache_redis: redis.Redis, *codes: str) -> None:
+    sync_cache_redis.delete(*(_key(code) for code in codes))

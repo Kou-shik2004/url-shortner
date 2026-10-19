@@ -1,7 +1,9 @@
 # backend/app/services/links.py
 # Business logic for Short Links: create one (with collision retry), look one up, list an
-# Account's Short Links, delete one everywhere it is stored, and build the public Short Link URL.
+# Account's Short Links, delete one (or every expired one) everywhere it is stored, and build the
+# public Short Link URL.
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 import redis
 from sqlalchemy import Engine, delete, func, select
@@ -62,6 +64,25 @@ def delete_link(
         conn.execute(delete(Link).where(Link.short_code == code))
     cache_service.forget(sync_cache_redis, code)
     clicks_service.discard_pending(sync_redis, code)
+
+
+def delete_expired_links(
+    engine: Engine, sync_redis: redis.Redis, sync_cache_redis: redis.Redis
+) -> int:
+    """Remove every Short Link whose Expiry has passed, everywhere it is stored; return how many.
+    Account Short Links have no Expiry (NULL never matches the comparison), so they stay."""
+    # Python's clock and `<=`, like the redirect's 410 check: a Short Link goes exactly when the
+    # redirect starts calling it expired. Row first, for the reason given in delete_link.
+    with engine.begin() as conn:
+        statement = (
+            delete(Link).where(Link.expires_at <= datetime.now(UTC)).returning(Link.short_code)
+        )
+        codes = conn.scalars(statement).all()
+    if not codes:  # Redis DEL with no keys is an error
+        return 0
+    cache_service.forget(sync_cache_redis, *codes)
+    clicks_service.discard_pending(sync_redis, *codes)
+    return len(codes)
 
 
 def short_url(code: str) -> str:
