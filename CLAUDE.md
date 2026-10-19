@@ -35,6 +35,8 @@ Each file has one job. They are written not to overlap; if two ever seem to clas
 
 ## Agent skills
 
+`.claude/skills/` holds a copy of the `mattpocock-skills` plugin (v1.2.3, MIT, `LICENSE-mattpocock-skills`), committed so cloud sessions, which load no user plugins, get the same skills. To update, copy the newer plugin's skill folders over it.
+
 ### Issue tracker
 
 Issues and specs live as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
