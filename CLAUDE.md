@@ -10,7 +10,7 @@ Each file has one job. They are written not to overlap; if two ever seem to clas
 
 | File | Loads | Kind | What it covers |
 |---|---|---|---|
-| `git.md` | every session | Hard rule | Commit format, commit only after approval, never push, no AI attribution |
+| `git.md` | every session | Hard rule | Commit format, commit only after approval, push after every approved commit, no AI attribution |
 | `testing.md` | every session | Hard rule | Required test workflow per ticket: red first, edge cases, breaking the code by hand, where expected values come from |
 | `anti-patterns.md` | every session | Hard rule | How I treat the Creator's words: docs never beat the Creator, no invented reasons, no flip-flopping, no blaming, no handing a decision back |
 | `engineering.md` | every session | Judgment | Whether code should exist (YAGNI), framework first, current library docs via Context7, debugging, every decision needs a reason, stale docs |
