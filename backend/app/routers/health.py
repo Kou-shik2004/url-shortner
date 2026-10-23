@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionDep
 from app.core.redis import RedisDep
+from app.dependencies.ratelimit import DEFAULT_LIMIT
 from app.schemas.health import DependencyStatus, HealthResponse
 
 router = APIRouter(tags=["health"])
@@ -32,6 +33,7 @@ async def _redis_status(redis: Redis) -> DependencyStatus:
 
 @router.get(
     "/health",
+    dependencies=[DEFAULT_LIMIT],
     summary="Check Postgres and Redis",
     description="Reports `ok` or `down` for Postgres and the general Redis. "
     "Answers 503 with the same body when either one is down.",

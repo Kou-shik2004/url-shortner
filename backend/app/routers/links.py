@@ -14,6 +14,7 @@ from app.core.database import SessionDep
 from app.core.redis import RedisDep
 from app.dependencies.auth import CurrentAccountDep, OptionalAccountDep
 from app.dependencies.links import OwnedLinkDep, RedirectTargetDep
+from app.dependencies.ratelimit import DEFAULT_LIMIT, REDIRECT_LIMIT, SHORTEN_LIMIT
 from app.models.link import Link
 from app.schemas.error import ErrorResponse
 from app.schemas.link import LinkCreate, LinkResponse, LinkStatsResponse, ShortCode
@@ -47,6 +48,7 @@ def _to_stats(link: Link, pending: int) -> LinkStatsResponse:
 
 @router.post(
     "",
+    dependencies=[SHORTEN_LIMIT],
     status_code=status.HTTP_201_CREATED,
     summary="Create a Short Link",
     description="Shortens an http(s) Destination URL of at most 2048 characters. "
@@ -79,6 +81,7 @@ async def create_link(
 
 @router.get(
     "",
+    dependencies=[DEFAULT_LIMIT],
     summary="List my Short Links",
     description="The signed-in Account's Short Links, newest first, with their Click Counts "
     "(flushed total plus Clicks not yet flushed, so the number is current).",
@@ -97,6 +100,7 @@ async def list_links(
 
 @router.get(
     "/{short_code}/stats",
+    dependencies=[DEFAULT_LIMIT],
     summary="One of my Short Links",
     description="A Short Link of the signed-in Account with its current Click Count. Another "
     "Account's Short Link, or an anonymous one, is 404 like an unknown Short Code. A malformed "
@@ -114,6 +118,7 @@ async def link_stats(link: OwnedLinkDep, redis: RedisDep) -> LinkStatsResponse:
 
 @router.delete(
     "/{short_code}",
+    dependencies=[DEFAULT_LIMIT],
     status_code=status.HTTP_202_ACCEPTED,
     summary="Delete one of my Short Links",
     description="Queues the deletion and answers at once. The Short Link may keep redirecting for "
@@ -132,6 +137,7 @@ async def delete_link(link: OwnedLinkDep) -> Response:
 
 @router.get(
     "/{short_code}",
+    dependencies=[REDIRECT_LIMIT],
     status_code=status.HTTP_302_FOUND,
     summary="Open a Short Link",
     description="Redirects to the Destination URL and counts one Click. A malformed Short Code "

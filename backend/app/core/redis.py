@@ -27,7 +27,7 @@ def make_redis(url: str) -> Redis:
     return client
 
 
-# General Redis: Click counters, Celery queue, refresh tokens; rate limits later.
+# General Redis: Click counters, Celery queue, refresh tokens, rate limits.
 redis_client = make_redis(str(settings.REDIS_URL))
 # Cache Redis: redirect cache entries and "not found" markers only.
 cache_redis_client = make_redis(str(links_settings.CACHE_REDIS_URL))

@@ -80,11 +80,11 @@ It ships in three phases:
 ### Abuse protection
 
 38. As the operator, I want every endpoint rate limited, so that no one can hit any endpoint 1,000 times a second.
-39. As the operator, I want anonymous requests limited per IP and signed-in requests limited per Account, so that many people behind one IP aren't punished for each other.
+39. As the operator, I want anonymous requests limited per IP and signed-in requests limited per Account, so that many people behind one IP aren't punished for each other. Opening a Short Link has a high limit, so that a crowd on one shared IP (a mobile carrier, an office) can open a viral Short Link.
 40. As the operator, I want the real Visitor IP read from the proxy's X-Forwarded-For header, so that rate limiting doesn't treat all traffic as one Vercel IP.
-41. As the operator, I want login limited to 5 attempts per minute, so that password guessing is slow.
+41. As the operator, I want login limited to 5 attempts per minute per IP and 10 per minute per email typed into the form, so that password guessing is slow even when it comes from many IPs.
 42. As a client who hits a limit, I want a 429 response with a Retry-After header, so that I know when I can try again.
-43. As the operator, I want anonymous shortening limited more tightly than Account shortening, so that spam bots can't flood the database.
+43. As the operator, I want anonymous shortening limited more tightly than Account shortening, and sign-up limited to 3 per minute per IP, so that spam bots can't flood the database or create Accounts to get a fresh shorten budget for each one.
 
 ### Background work
 
@@ -156,22 +156,29 @@ Terms follow `CONTEXT.md`: Short Link, Short Code, Destination URL, Creator, Acc
   - Postgres down during a flush: the taken counts are put back in Redis (`INCRBY`) and the flush fails; beat runs it again every 60 seconds until Postgres is back.
   - Both Redis clients give up after 0.5 s (connect and each command), so a hung Redis takes the same fallback as a dead one instead of blocking the request.
 
-**Rate limiter**
-- Sliding window counter in Redis (current + previous window, weighted), applied to every endpoint.
-- Key: Account ID when the request carries a valid access token, otherwise the client IP.
-- The client IP comes from `X-Forwarded-For`, trusted only from the proxy (Uvicorn proxy headers with allowed forwarders configured).
-- Limits per minute:
+**Rate limiter** (ticket 10)
+- A limit is per client, never a cap on total traffic: many Visitors together can send 10,000 requests per second and all pass, while one IP that sends that much gets 429. Total capacity is a separate matter (the redirect is served from the cache Redis).
+- Algorithm: sliding window counter (current and previous window, weighted), one atomic Lua script per check in the general Redis, from the `limits` library. A request that crosses a window boundary cannot get twice the limit.
+- Key: the Account ID when the request carries a valid access token (the token is only decoded, never looked up in Postgres, so a flood costs no database work; a valid token of a deleted Account still gets its own counter, and the route then answers 401), otherwise the client IP. Each route group has its own counter.
+- Sign-up and login are always counted by IP, even with a token: both are open to anyone, and otherwise a bot could count its sign-ups against the Account it just made and get a new budget for every Account.
+- IPv6 clients are counted per /64 network (an ISP gives one user a whole /64), and an IPv4 address shown in IPv6 form (`::ffff:a.b.c.d`) counts as that IPv4 address.
+- The client IP: `X-Forwarded-For` is a header anyone can send, so its first address counts only on a request that carries the proxy secret (header `X-Origin-Secret`, equal to `RATELIMIT_PROXY_SECRET`). Vercel adds that header to every rewrite (ticket 13, ADR 0004). Without it, or when `RATELIMIT_PROXY_SECRET` is unset or empty, the address that connected is used. Uvicorn's own proxy-header handling stays off (`FORWARDED_ALLOW_IPS` is not set).
+- Limits per minute (environment variables with the `RATELIMIT_` prefix; tests lower them):
 
-  | Endpoint group | Limit |
-  |---|---|
-  | redirect | 100 |
-  | shorten (anonymous) | 10 |
-  | shorten (Account) | 30 |
-  | login | 5 |
-  | all other endpoints | 60 |
+  | Endpoint group | Key | Limit |
+  |---|---|---|
+  | redirect | IP or Account | 1000 |
+  | shorten (anonymous) | IP | 10 |
+  | shorten (Account) | Account | 30 |
+  | login | IP | 5 |
+  | login, per email typed in the form | the email (lowercased, hashed) | 10 |
+  | sign-up | IP | 3 |
+  | all other endpoints (list, stats, delete, refresh, logout, me, health) | IP or Account | 60 |
 
-- When over a limit: 429 with a `Retry-After` header.
-- Limits are configuration, not hard-coded, so tests can lower them (a settings class in `app/core/config.py`, environment variables with the `RATELIMIT_` prefix).
+- Why these numbers: the redirect limit only has to stop a script, not ration real clicks, and many real Visitors share one IP (mobile carriers put hundreds to thousands of users behind one address). Sign-up is tight because every Account gets its own shorten budget. A per-email login limit slows password guessing from many IPs; the cost is that someone can lock one email's login for a minute.
+- When over a limit: 429 `{"detail": "Too many requests"}` with a `Retry-After` header (whole seconds, at least 1) from the library's window statistics.
+- Failure (decided in ticket 10): the general Redis down or hung makes the limiter fail open. Requests go through and a warning is logged, the same rule as sign-in in ticket 15: a limiter outage must not take the site down.
+- Not covered in v1: a bot that rotates through thousands of IPs gets a fresh budget on each. Options for later: a CAPTCHA (Cloudflare Turnstile) on anonymous shorten, or Vercel Firewall rules in front of the backend.
 
 **Auth** (ADR 0003)
 - Sign-up and login use email + password. Sign-up takes JSON `{ email, password }`. Login takes form fields (`username` holds the email, `password`), because Swagger's Authorize box posts a form (FastAPI `OAuth2PasswordBearer`), so Swagger can sign in with no frontend. Passwords are hashed with argon2. A password must be 8 to 128 characters (no character-class rules); the maximum stops a huge password from costing the server CPU on every hash. Email is stored lowercase, so the same address in another case is a duplicate (409).
@@ -210,15 +217,15 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 | Method | Path | Auth | Success | Errors |
 |---|---|---|---|---|
 | POST | `/api/v1/urls` `{ url }` | optional (no token: anonymous; a token sent but rejected: 401) | 201 `{ short_code, short_url, destination_url, created_at, expires_at }` | 401, 422 validation, 429 |
-| GET | `/api/v1/urls` | required | 200 list of `{ short_code, short_url, destination_url, created_at, click_count }` | 401 |
-| GET | `/api/v1/urls/{short_code}/stats` | required, owner | 200 same shape | 401, 404 |
-| DELETE | `/api/v1/urls/{short_code}` | required, owner | 202 Accepted | 401, 404 |
-| POST | `/api/v1/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie (no cookie while the general Redis is down) | 409 email taken, 422 |
+| GET | `/api/v1/urls` | required | 200 list of `{ short_code, short_url, destination_url, created_at, click_count }` | 401, 429 |
+| GET | `/api/v1/urls/{short_code}/stats` | required, owner | 200 same shape | 401, 404, 429 |
+| DELETE | `/api/v1/urls/{short_code}` | required, owner | 202 Accepted | 401, 404, 429 |
+| POST | `/api/v1/auth/signup` `{ email, password }` | — | 201, plus access token and refresh cookie (no cookie while the general Redis is down) | 409 email taken, 422, 429 |
 | POST | `/api/v1/auth/login` form fields `username` (the email), `password` | — | 200, plus access token and refresh cookie (no cookie while the general Redis is down) | 401, 429 |
-| POST | `/api/v1/auth/refresh` | refresh cookie | 200 new access token, rotated cookie (no new cookie if the general Redis fails after the old token was spent) | 401, 503 general Redis down |
-| POST | `/api/v1/auth/logout` | refresh cookie | 204 | — |
-| GET | `/api/v1/auth/me` | required | 200 `{ email, created_at }` | 401 |
-| GET | `/api/v1/health` | — | 200 `{ postgres, redis }`, each `"ok"` or `"down"` | 503 same body when either is down |
+| POST | `/api/v1/auth/refresh` | refresh cookie | 200 new access token, rotated cookie (no new cookie if the general Redis fails after the old token was spent) | 401, 429, 503 general Redis down |
+| POST | `/api/v1/auth/logout` | refresh cookie | 204 | 429 |
+| GET | `/api/v1/auth/me` | required | 200 `{ email, created_at }` | 401, 429 |
+| GET | `/api/v1/health` | — | 200 `{ postgres, redis }`, each `"ok"` or `"down"` | 503 same body when either is down, 429 |
 | GET | `/api/v1/urls/{short_code}` | — | 302 `Location` | 404, 410, 422 malformed Short Code, 429 |
 
 ### Deployment topology (ADR 0004)
@@ -234,7 +241,7 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 ## Testing Decisions
 
 - **Good tests check external behavior**: HTTP status codes, response bodies and headers, and what a later request observes. They do not assert on internal function calls. Redis keys, TTLs and Postgres query counts are checked only where that is the behavior being built (the redirect cache in ticket 04, the refresh-token keys in ticket 05), and then through the smallest possible look. Expected values are literals from this spec, never read from the code under test (see `.claude/rules/testing.md`).
-- **Seam 1, the HTTP API (main seam)**: pytest with an async HTTP client against the FastAPI app, using real Postgres and real Redis from Docker Compose (no mocks). A failure that cannot be produced otherwise (an unreachable Redis or Postgres, a refused write) is simulated by swapping the injected client with `app.dependency_overrides`. It covers shortening, validation, redirect (302/404/410), Click Counts, listing, ownership, deletion, sign-up/login/refresh/logout/rotation and reuse rejection, rate limiting (with lowered limits from configuration), and the 429 + Retry-After response.
+- **Seam 1, the HTTP API (main seam)**: pytest with an async HTTP client against the FastAPI app, using real Postgres and real Redis from Docker Compose (no mocks). A failure that cannot be produced otherwise (an unreachable Redis or Postgres, a refused write) is simulated by swapping the injected client with `app.dependency_overrides`. It covers shortening, validation, redirect (302/404/410), Click Counts, listing, ownership, deletion, sign-up/login/refresh/logout/rotation and reuse rejection, rate limiting (with lowered limits from configuration), and the 429 + Retry-After response. A rate limit counter lives in Redis and expires by Redis's clock, which `time-machine` cannot move, so rate limit tests move time by shortening the expiry of the counters.
 - **Seam 2, Celery task functions**: tests call `flush_click_counts`, `delete_expired_links` and `delete_link` directly as plain functions (no worker, no beat), then check the effect through Seam 1. Examples: Click Count unchanged after a flush; an expired Short Link returns 404 after cleanup; a deleted Short Link returns 404.
 - **Clock control**: a time-freezing library (`time-machine`) moves "now" forward to test the 10-day Expiry, the 15-minute access token and the 7-day refresh token, with no clock seam added to the code.
 - **Short Code collision path**: tested through Seam 1 by forcing a conflict (pre-inserting the codes the next counter values would produce; the generator is not patched) and asserting that creation still succeeds with a different Short Code.

@@ -5,7 +5,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, status
 
 from app.constants.common import API_PREFIX, SHOW_DOCS_IN
 from app.core.config import settings
@@ -14,6 +14,7 @@ from app.core.redis import cache_redis_client, redis_client
 from app.routers.auth import router as auth_router
 from app.routers.health import router as health_router
 from app.routers.links import router as links_router
+from app.schemas.error import ErrorResponse
 
 # Uvicorn only configures its own loggers; without this, our `app.*` INFO logs would print nothing.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
@@ -33,9 +34,16 @@ def create_app() -> FastAPI:
     if settings.ENVIRONMENT not in SHOW_DOCS_IN:
         app_kwargs["openapi_url"] = None  # also disables /docs and /redoc
     app = FastAPI(**app_kwargs)
-    app.include_router(auth_router, prefix=API_PREFIX)
-    app.include_router(health_router, prefix=API_PREFIX)
-    app.include_router(links_router, prefix=API_PREFIX)
+    # Every route is rate limited (dependencies/ratelimit.py), so every route can answer 429.
+    rate_limited: dict[int | str, dict[str, Any]] = {
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "model": ErrorResponse,
+            "description": "Too many requests; `Retry-After` says in seconds when to try again",
+        }
+    }
+    app.include_router(auth_router, prefix=API_PREFIX, responses=rate_limited)
+    app.include_router(health_router, prefix=API_PREFIX, responses=rate_limited)
+    app.include_router(links_router, prefix=API_PREFIX, responses=rate_limited)
     return app
 
 

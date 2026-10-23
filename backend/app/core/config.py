@@ -1,6 +1,7 @@
 # backend/app/core/config.py
 # Settings read from environment variables, one class per area (fastapi.md, Split BaseSettings),
-# so no area reads another area's variables: global (no prefix), auth (AUTH_), links (LINKS_).
+# so no area reads another area's variables: global (no prefix), auth (AUTH_), links (LINKS_),
+# rate limits (RATELIMIT_).
 from pydantic import PostgresDsn, RedisDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
@@ -11,7 +12,7 @@ from app.constants.common import Environment
 class Config(BaseSettings):
     # Plain postgresql:// URL (the form Render gives); the asyncpg URL below is derived from it.
     DATABASE_URL: PostgresDsn
-    # General Redis: Click counters, Celery queue, refresh tokens; rate limits later (ADR 0005).
+    # General Redis: Click counters, Celery queue, refresh tokens, rate limits (ADR 0005).
     REDIS_URL: RedisDsn
     # Production by default, so a missing variable never exposes Swagger on the live site.
     ENVIRONMENT: Environment = Environment.PRODUCTION
@@ -50,6 +51,32 @@ class LinksConfig(BaseSettings):
     CACHE_REDIS_URL: RedisDsn
 
 
+class RateLimitConfig(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="RATELIMIT_")
+
+    # Requests per minute per client (spec). A client is an Account when the request carries a
+    # valid access token, otherwise an IP address. Tests lower these.
+    #
+    # Redirect is high because Visitors are anonymous and many share one IP (mobile carriers,
+    # offices): the limit stops one script, it must not ration a crowd. A redirect is a cache hit.
+    REDIRECT: int = 1000
+    SHORTEN_ANONYMOUS: int = 10
+    SHORTEN_ACCOUNT: int = 30
+    # Login is counted twice: per IP, and per email typed into the form, so many IPs guessing one
+    # Account's password are slowed too. Sign-up is tight so that a bot cannot mint Accounts,
+    # each with its own shorten budget.
+    LOGIN: int = 5
+    LOGIN_EMAIL: int = 10
+    SIGNUP: int = 3
+    # Every other route: list, stats, delete, refresh, logout, me, health.
+    DEFAULT: int = 60
+    # Shared secret that Vercel adds to every request it forwards (ticket 13). Only a request that
+    # carries it may name the Visitor's IP in X-Forwarded-For (ADR 0004). Unset: the header is
+    # never trusted.
+    PROXY_SECRET: str | None = None
+
+
 settings = Config()
 auth_settings = AuthConfig()
 links_settings = LinksConfig()
+ratelimit_settings = RateLimitConfig()

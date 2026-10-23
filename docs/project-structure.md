@@ -40,7 +40,7 @@ url-shortner/
         └── components/
 ```
 
-Each layer folder holds one file per area, created only when it has content. Routers stay thin; logic lives in `services/`. Ticket 10 adds `services/ratelimit.py`, `dependencies/ratelimit.py` and a settings class in `core/config.py`.
+Each layer folder holds one file per area, created only when it has content. Routers stay thin; logic lives in `services/`. Ticket 10 added `services/ratelimit.py`, `dependencies/ratelimit.py`, `core/ratelimit.py` (the limiter) and a settings class in `core/config.py`.
 
 - Imports between layers name the module: `from app.services import auth as auth_service`.
 - Errors: services and dependencies raise an exception from `exceptions/` (subclass of a base in `exceptions/base.py`, message from the area's `ErrorCode` in `constants/`); routes have no try/except. The body is FastAPI's `{"detail": "..."}`.
@@ -55,12 +55,13 @@ One `BaseSettings` class per area, all in `app/core/config.py`; each area's vari
 | `Config` | none | `DATABASE_URL` (plain `postgresql://`; the asyncpg URL is derived), `REDIS_URL`, `ENVIRONMENT` (`local` or `production`, default `production`) |
 | `AuthConfig` | `AUTH_` | `AUTH_JWT_SECRET` |
 | `LinksConfig` | `LINKS_` | `LINKS_PUBLIC_BASE_URL`, `LINKS_CACHE_REDIS_URL` |
+| `RateLimitConfig` | `RATELIMIT_` | `RATELIMIT_REDIRECT`, `_SHORTEN_ANONYMOUS`, `_SHORTEN_ACCOUNT`, `_LOGIN`, `_LOGIN_EMAIL`, `_SIGNUP`, `_DEFAULT` (requests per minute), `RATELIMIT_PROXY_SECRET` (optional) |
 
-Swagger (`/docs`, `/redoc`, `/openapi.json`) is served only when `ENVIRONMENT=local`. Values fixed by the spec (token lifetimes, the 10-day Expiry, Short Code length) are constants, not settings. Rate limits become a `RateLimitConfig` class (`RATELIMIT_` prefix) in ticket 10.
+Swagger (`/docs`, `/redoc`, `/openapi.json`) is served only when `ENVIRONMENT=local`. Values fixed by the spec (token lifetimes, the 10-day Expiry, Short Code length) are constants, not settings. Rate limits are the `RateLimitConfig` class (`RATELIMIT_` prefix).
 
 ## Stack and tooling
 
-- **Backend:** Python 3.13, uv, FastAPI + uvicorn, pydantic-settings, SQLAlchemy 2.0 (async) + Alembic (async template), asyncpg, redis-py (`redis.asyncio`), Celery with Redis broker, PyJWT, pwdlib[argon2], python-multipart (form fields for login). Celery tasks use sync access: psycopg v3 (`psycopg[binary]`, added in ticket 07) and the sync client of the same redis-py package.
+- **Backend:** Python 3.13, uv, FastAPI + uvicorn, pydantic-settings, SQLAlchemy 2.0 (async) + Alembic (async template), asyncpg, redis-py (`redis.asyncio`), `limits` (rate limiting, sliding window counter in the general Redis), Celery with Redis broker, PyJWT, pwdlib[argon2], python-multipart (form fields for login). Celery tasks use sync access: psycopg v3 (`psycopg[binary]`, added in ticket 07) and the sync client of the same redis-py package.
 - **Database naming:** singular `lower_snake` table names (`account`, `link`), `_at` for datetimes, and the naming convention on `Base.metadata` for every index and constraint. Every migration has a working `downgrade()`.
 - **Tests:** pytest, pytest-asyncio, httpx async client, time-machine. Real Postgres + Redis from Compose; no mocks of our own infrastructure; failures are simulated with `app.dependency_overrides`, or, for Celery-side service functions that take their clients as arguments, by passing a failing client directly. There is no mutation tool (decided 2026-10-19); each ticket proves its tests can fail by breaking the code by hand. Rules: `.claude/rules/testing.md`.
 - **Quality gates:** ruff (lint + format) and mypy for the backend; ESLint + `tsc` for the frontend. Run them as part of every ticket's "Agent verifies".

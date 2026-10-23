@@ -9,6 +9,12 @@ from app.constants.auth import COOKIE_PATH, REFRESH_COOKIE, REFRESH_LIFETIME
 from app.core.database import SessionDep
 from app.core.redis import RedisDep
 from app.dependencies.auth import CurrentAccountDep, RefreshClaimsDep
+from app.dependencies.ratelimit import (
+    DEFAULT_LIMIT,
+    LOGIN_EMAIL_LIMIT,
+    LOGIN_LIMIT,
+    SIGNUP_LIMIT,
+)
 from app.schemas.auth import AccountResponse, Credentials, LoginForm, TokenResponse
 from app.schemas.error import ErrorResponse
 from app.services import auth as auth_service
@@ -34,6 +40,7 @@ def _reply_with_tokens(response: Response, tokens: auth_service.Tokens) -> Token
 
 @router.post(
     "/signup",
+    dependencies=[SIGNUP_LIMIT],
     status_code=status.HTTP_201_CREATED,
     summary="Create an Account",
     description="Creates an Account and signs it in: returns an access token and sets the "
@@ -51,6 +58,7 @@ async def signup(
 
 @router.post(
     "/login",
+    dependencies=[LOGIN_LIMIT, LOGIN_EMAIL_LIMIT],
     summary="Sign in",
     description="Form fields `username` (the email) and `password`, so Swagger's Authorize box "
     "can sign in. Returns an access token and sets the refresh cookie. While the general Redis "
@@ -71,6 +79,7 @@ async def login(
 
 @router.post(
     "/refresh",
+    dependencies=[DEFAULT_LIMIT],
     summary="Get a new access token",
     description="Uses the refresh cookie once and replaces it (rotation). A refresh token that "
     "was already used or logged out is rejected. If the general Redis fails after the old token "
@@ -90,6 +99,7 @@ async def refresh(response: Response, claims: RefreshClaimsDep, redis: RedisDep)
 
 @router.post(
     "/logout",
+    dependencies=[DEFAULT_LIMIT],
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Sign out",
     description="Invalidates the refresh token on the server and clears the cookie. Always 204; "
@@ -106,6 +116,7 @@ async def logout(
 
 @router.get(
     "/me",
+    dependencies=[DEFAULT_LIMIT],
     summary="The signed-in Account",
     description="Needs a Bearer access token.",
     responses={status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED},

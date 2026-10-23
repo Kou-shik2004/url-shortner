@@ -4,5 +4,6 @@ The React app is hosted on Vercel and the FastAPI backend (plus Celery, Postgres
 
 ## Consequences
 
-- Every request reaches Render from a Vercel IP. The backend must take the client IP from `X-Forwarded-For` (Uvicorn proxy headers) for per-IP rate limiting, and must not trust that header from any other source.
+- Every request reaches Render from a Vercel IP. The backend must take the client IP from `X-Forwarded-For` for per-IP rate limiting, and must not trust that header from any other source.
+- Trust comes from a shared secret, not from an address. Vercel's outgoing IPs are not fixed, and anyone can call the Render URL directly with a made-up header. So Vercel adds a secret request header (`X-Origin-Secret`) to every rewrite, and the backend reads `X-Forwarded-For` only on a request whose header equals `RATELIMIT_PROXY_SECRET`. Vercel's own docs describe this pattern. Uvicorn's proxy-header handling must stay off: `FORWARDED_ALLOW_IPS=*` would make Uvicorn trust any header and bypass the secret.
 - Redirects pay one extra proxy hop.

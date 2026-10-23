@@ -14,7 +14,8 @@ os.environ["AUTH_JWT_SECRET"] = "test-secret-test-secret-test-secret"
 os.environ["ENVIRONMENT"] = "local"
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -22,10 +23,14 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from limits.aio.strategies import SlidingWindowCounterRateLimiter
 from redis.asyncio import Redis as AsyncRedis
 from sqlalchemy import event, text
 
+from app.constants.ratelimit import KEY_PREFIX
+from app.core.config import ratelimit_settings
 from app.core.database import engine
+from app.core.ratelimit import make_rate_limiter
 from app.core.redis import (
     cache_redis_client,
     get_cache_redis,
@@ -33,6 +38,7 @@ from app.core.redis import (
     make_redis,
     redis_client,
 )
+from app.dependencies.ratelimit import get_rate_limiter
 from app.main import app
 from app.models.base import Base
 
@@ -92,6 +98,16 @@ def use_general_redis(replacement: AsyncRedis) -> None:
     app.dependency_overrides[get_redis] = get_replacement
 
 
+def use_rate_limiter_on(redis: AsyncRedis) -> None:
+    """Count rate limits in `redis` (a dead or hung one) instead of the general Redis."""
+    limiter = make_rate_limiter(redis)
+
+    async def get_replacement() -> SlidingWindowCounterRateLimiter:
+        return limiter
+
+    app.dependency_overrides[get_rate_limiter] = get_replacement
+
+
 def use_cache_redis(replacement: AsyncRedis) -> None:
     async def get_replacement() -> AsyncRedis:
         return replacement
@@ -121,3 +137,36 @@ async def hung_redis() -> AsyncIterator[AsyncRedis]:
     server.close()
     server.close_clients()
     await server.wait_closed()
+
+
+# ---- rate limiting (ticket 10) --------------------------------------------------------------
+
+
+@asynccontextmanager
+async def client_from(ip: str, **headers: str) -> AsyncIterator[AsyncClient]:
+    """A client whose requests arrive from `ip`, the way a Visitor's IP reaches the app."""
+    transport = ASGITransport(app=app, client=(ip, 5000))
+    async with AsyncClient(transport=transport, base_url="https://test", headers=headers) as c:
+        yield c
+
+
+async def age_rate_limits(seconds: float) -> None:
+    """Make every rate limit counter `seconds` older. The counters live in Redis and expire by
+    Redis's own clock, which time-machine cannot move, so their expiry is brought closer instead."""
+    async for key in redis_client.scan_iter(match=f"{KEY_PREFIX}*"):
+        remaining = await redis_client.pttl(key)
+        if remaining <= seconds * 1000:
+            await redis_client.delete(key)
+        else:
+            await redis_client.pexpire(key, int(remaining - seconds * 1000))
+
+
+@pytest.fixture
+def limits(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+    """Change settings for one test: limits(DEFAULT=3). Names are RateLimitConfig fields."""
+
+    def set_limits(**values: int | str | None) -> None:
+        for name, value in values.items():
+            monkeypatch.setattr(ratelimit_settings, name, value)
+
+    return set_limits
