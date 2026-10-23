@@ -161,8 +161,11 @@ async def age_rate_limits(seconds: float) -> None:
             await redis_client.pexpire(key, int(remaining - seconds * 1000))
 
 
+SetLimits = Callable[..., None]
+
+
 @pytest.fixture
-def limits(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+def limits(monkeypatch: pytest.MonkeyPatch) -> SetLimits:
     """Change settings for one test: limits(DEFAULT=3). Names are RateLimitConfig fields."""
 
     def set_limits(**values: int | str | None) -> None:

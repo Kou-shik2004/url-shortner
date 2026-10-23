@@ -18,6 +18,7 @@ from app.exceptions.ratelimit import RateLimited
 from app.main import app
 from app.services import ratelimit as ratelimit_service
 from tests.conftest import (
+    SetLimits,
     age_rate_limits,
     client_from,
     dead_general_redis,
@@ -40,7 +41,9 @@ def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def test_default_group_allows_the_limit_then_answers_429_with_retry_after(limits) -> None:
+async def test_default_group_allows_the_limit_then_answers_429_with_retry_after(
+    limits: SetLimits,
+) -> None:
     limits(DEFAULT=3)
     async with client_from("203.0.113.5") as client:
         for _ in range(3):
@@ -53,7 +56,7 @@ async def test_default_group_allows_the_limit_then_answers_429_with_retry_after(
     assert response.headers["Retry-After"] == "60"
 
 
-async def test_each_ip_has_its_own_budget(limits) -> None:
+async def test_each_ip_has_its_own_budget(limits: SetLimits) -> None:
     limits(DEFAULT=2)
     async with client_from("203.0.113.5") as first, client_from("203.0.113.6") as second:
         assert (await first.get(HEALTH)).status_code == 200
@@ -62,7 +65,7 @@ async def test_each_ip_has_its_own_budget(limits) -> None:
         assert (await second.get(HEALTH)).status_code == 200
 
 
-async def test_two_accounts_behind_one_ip_have_separate_budgets(limits) -> None:
+async def test_two_accounts_behind_one_ip_have_separate_budgets(limits: SetLimits) -> None:
     async with client_from("203.0.113.5") as client:
         alice = await signup_token(client, "alice@example.com")
         bob = await signup_token(client, "bob@example.com")
@@ -93,7 +96,7 @@ async def bad_login(
     )
 
 
-async def test_anonymous_shorten_has_its_own_limit(limits) -> None:
+async def test_anonymous_shorten_has_its_own_limit(limits: SetLimits) -> None:
     limits(SHORTEN_ANONYMOUS=2)
     async with client_from("203.0.113.5") as client:
         assert (await shorten(client)).status_code == 201
@@ -101,7 +104,9 @@ async def test_anonymous_shorten_has_its_own_limit(limits) -> None:
         assert (await shorten(client)).status_code == 429
 
 
-async def test_account_shorten_uses_the_account_limit_not_the_anonymous_one(limits) -> None:
+async def test_account_shorten_uses_the_account_limit_not_the_anonymous_one(
+    limits: SetLimits,
+) -> None:
     limits(SHORTEN_ANONYMOUS=1, SHORTEN_ACCOUNT=3)
     async with client_from("203.0.113.5") as client:
         token = await signup_token(client, "alice@example.com")
@@ -113,7 +118,9 @@ async def test_account_shorten_uses_the_account_limit_not_the_anonymous_one(limi
         assert (await shorten(client)).status_code == 429
 
 
-async def test_a_rejected_token_is_counted_by_ip_and_the_route_still_answers_401(limits) -> None:
+async def test_a_rejected_token_is_counted_by_ip_and_the_route_still_answers_401(
+    limits: SetLimits,
+) -> None:
     limits(SHORTEN_ANONYMOUS=2)
     async with client_from("203.0.113.5") as client:
         assert (await shorten(client, "not-a-token")).status_code == 401
@@ -121,7 +128,7 @@ async def test_a_rejected_token_is_counted_by_ip_and_the_route_still_answers_401
         assert (await shorten(client, "not-a-token")).status_code == 429
 
 
-async def test_login_is_limited_per_ip_and_independent_of_other_groups(limits) -> None:
+async def test_login_is_limited_per_ip_and_independent_of_other_groups(limits: SetLimits) -> None:
     limits(LOGIN=2)
     async with client_from("203.0.113.5") as client:
         assert (await bad_login(client)).status_code == 401
@@ -141,7 +148,7 @@ async def bad_login_from(ip: str, email: str) -> Response:
         return await bad_login(client, email)
 
 
-async def test_login_is_limited_per_email_across_ips(limits) -> None:
+async def test_login_is_limited_per_email_across_ips(limits: SetLimits) -> None:
     limits(LOGIN_EMAIL=2)
     assert (await bad_login_from("203.0.113.1", "alice@example.com")).status_code == 401
     assert (await bad_login_from("203.0.113.2", "alice@example.com")).status_code == 401
@@ -150,7 +157,7 @@ async def test_login_is_limited_per_email_across_ips(limits) -> None:
     assert (await bad_login_from("203.0.113.4", "bob@example.com")).status_code == 401
 
 
-async def test_login_email_limit_ignores_the_case_of_the_email(limits) -> None:
+async def test_login_email_limit_ignores_the_case_of_the_email(limits: SetLimits) -> None:
     limits(LOGIN_EMAIL=2)
     assert (await bad_login_from("203.0.113.1", "Alice@Example.com")).status_code == 401
     assert (await bad_login_from("203.0.113.2", "alice@example.com")).status_code == 401
@@ -165,7 +172,7 @@ async def test_login_without_a_username_is_422_not_a_server_error() -> None:
     assert as_json.status_code == 422
 
 
-async def test_signup_is_limited_per_ip(limits) -> None:
+async def test_signup_is_limited_per_ip(limits: SetLimits) -> None:
     limits(SIGNUP=2)
     async with client_from("203.0.113.5") as client:
         await signup_token(client, "a@example.com")
@@ -178,7 +185,7 @@ async def test_signup_is_limited_per_ip(limits) -> None:
         await signup_token(other, "d@example.com")
 
 
-async def test_a_token_does_not_give_signup_a_budget_of_its_own(limits) -> None:
+async def test_a_token_does_not_give_signup_a_budget_of_its_own(limits: SetLimits) -> None:
     limits(SIGNUP=2)
     async with client_from("203.0.113.5") as client:
         token = await signup_token(client, "a@example.com")
@@ -196,7 +203,7 @@ async def test_a_token_does_not_give_signup_a_budget_of_its_own(limits) -> None:
     assert third.status_code == 429
 
 
-async def test_a_token_does_not_give_login_a_budget_of_its_own(limits) -> None:
+async def test_a_token_does_not_give_login_a_budget_of_its_own(limits: SetLimits) -> None:
     limits(LOGIN=2)
     async with client_from("203.0.113.5") as client:
         token = await signup_token(client, "a@example.com")
@@ -205,7 +212,7 @@ async def test_a_token_does_not_give_login_a_budget_of_its_own(limits) -> None:
         assert (await bad_login(client, Authorization=f"Bearer {token}")).status_code == 429
 
 
-async def test_redirect_has_its_own_limit(limits) -> None:
+async def test_redirect_has_its_own_limit(limits: SetLimits) -> None:
     limits(REDIRECT=2)
     async with client_from("203.0.113.5") as client:
         code = (await shorten(client)).json()["short_code"]
@@ -220,7 +227,9 @@ SECRET = "proxy-secret-for-tests"
 FROM_PROXY = {"x-origin-secret": SECRET}
 
 
-async def test_forwarded_for_is_ignored_when_no_proxy_secret_is_configured(limits) -> None:
+async def test_forwarded_for_is_ignored_when_no_proxy_secret_is_configured(
+    limits: SetLimits,
+) -> None:
     limits(DEFAULT=1)
     async with client_from("10.0.0.1") as client:
         first = await client.get(HEALTH, headers={"x-forwarded-for": "198.51.100.1"})
@@ -228,7 +237,7 @@ async def test_forwarded_for_is_ignored_when_no_proxy_secret_is_configured(limit
     assert (first.status_code, second.status_code) == (200, 429)
 
 
-async def test_forwarded_for_is_ignored_with_a_wrong_proxy_secret(limits) -> None:
+async def test_forwarded_for_is_ignored_with_a_wrong_proxy_secret(limits: SetLimits) -> None:
     limits(DEFAULT=1, PROXY_SECRET=SECRET)
     async with client_from("10.0.0.1") as client:
         first = await client.get(
@@ -241,7 +250,9 @@ async def test_forwarded_for_is_ignored_with_a_wrong_proxy_secret(limits) -> Non
     assert (first.status_code, second.status_code, no_secret.status_code) == (200, 429, 429)
 
 
-async def test_forwarded_for_names_the_visitor_when_the_proxy_secret_matches(limits) -> None:
+async def test_forwarded_for_names_the_visitor_when_the_proxy_secret_matches(
+    limits: SetLimits,
+) -> None:
     limits(DEFAULT=1, PROXY_SECRET=SECRET)
     async with client_from("10.0.0.1", **FROM_PROXY) as proxy:
         visitor_a = await proxy.get(HEALTH, headers={"x-forwarded-for": "198.51.100.1"})
@@ -250,7 +261,7 @@ async def test_forwarded_for_names_the_visitor_when_the_proxy_secret_matches(lim
     assert [r.status_code for r in (visitor_a, visitor_b, visitor_a_again)] == [200, 200, 429]
 
 
-async def test_only_the_first_forwarded_address_is_the_visitor(limits) -> None:
+async def test_only_the_first_forwarded_address_is_the_visitor(limits: SetLimits) -> None:
     limits(DEFAULT=1, PROXY_SECRET=SECRET)
     async with client_from("10.0.0.1", **FROM_PROXY) as proxy:
         first = await proxy.get(HEALTH, headers={"x-forwarded-for": "198.51.100.1, 172.16.0.9"})
@@ -259,14 +270,16 @@ async def test_only_the_first_forwarded_address_is_the_visitor(limits) -> None:
     assert (first.status_code, again.status_code) == (200, 429)
 
 
-async def test_a_trusted_request_without_forwarded_for_counts_as_the_proxy_itself(limits) -> None:
+async def test_a_trusted_request_without_forwarded_for_counts_as_the_proxy_itself(
+    limits: SetLimits,
+) -> None:
     limits(DEFAULT=1, PROXY_SECRET=SECRET)
     async with client_from("10.0.0.1", **FROM_PROXY) as proxy:
         assert (await proxy.get(HEALTH)).status_code == 200
         assert (await proxy.get(HEALTH)).status_code == 429
 
 
-async def test_a_secret_with_non_ascii_bytes_is_just_wrong(limits) -> None:
+async def test_a_secret_with_non_ascii_bytes_is_just_wrong(limits: SetLimits) -> None:
     limits(DEFAULT=1, PROXY_SECRET=SECRET)
     headers = [(b"x-origin-secret", "é".encode()), (b"x-forwarded-for", b"198.51.100.1")]
     async with client_from("10.0.0.1") as client:
@@ -280,14 +293,14 @@ async def health_status_from(ip: str) -> int:
         return (await client.get(HEALTH)).status_code
 
 
-async def test_ipv6_addresses_of_one_slash_64_share_a_counter(limits) -> None:
+async def test_ipv6_addresses_of_one_slash_64_share_a_counter(limits: SetLimits) -> None:
     limits(DEFAULT=1)
     assert await health_status_from("2001:db8:1:2::1") == 200
     assert await health_status_from("2001:db8:1:2:ffff::9") == 429
     assert await health_status_from("2001:db8:1:3::1") == 200
 
 
-async def test_an_ipv4_address_in_ipv6_form_counts_as_that_ipv4_address(limits) -> None:
+async def test_an_ipv4_address_in_ipv6_form_counts_as_that_ipv4_address(limits: SetLimits) -> None:
     limits(DEFAULT=1)
     assert await health_status_from("::ffff:203.0.113.5") == 200
     assert await health_status_from("203.0.113.5") == 429
@@ -303,7 +316,7 @@ def test_a_request_without_a_client_address_gets_a_shared_counter_instead_of_a_c
 # ---- the sliding window ---------------------------------------------------------------------
 
 
-async def test_the_full_budget_is_back_after_two_windows(limits) -> None:
+async def test_the_full_budget_is_back_after_two_windows(limits: SetLimits) -> None:
     limits(DEFAULT=3)
     async with client_from("203.0.113.5") as client:
         for _ in range(3):
@@ -317,7 +330,7 @@ async def test_the_full_budget_is_back_after_two_windows(limits) -> None:
         assert (await client.get(HEALTH)).status_code == 429
 
 
-async def test_a_burst_at_the_window_boundary_cannot_get_twice_the_limit(limits) -> None:
+async def test_a_burst_at_the_window_boundary_cannot_get_twice_the_limit(limits: SetLimits) -> None:
     limits(DEFAULT=3)
     async with client_from("203.0.113.5") as client:
         for _ in range(3):
@@ -370,24 +383,26 @@ async def test_a_hung_general_redis_does_not_stop_requests(hung_redis: AsyncRedi
 
 # ---- every route ----------------------------------------------------------------------------
 
+# What each route answers by itself to an anonymous caller, until the limit is crossed.
 LIMITED_BY_DEFAULT = [
-    ("GET", f"{API}/health"),
-    ("GET", f"{API}/auth/me"),
-    ("POST", f"{API}/auth/refresh"),
-    ("POST", f"{API}/auth/logout"),
-    ("GET", f"{API}/urls"),
-    ("GET", f"{API}/urls/abcDEF1/stats"),
-    ("DELETE", f"{API}/urls/abcDEF1"),
+    ("GET", f"{API}/health", 200),
+    ("GET", f"{API}/auth/me", 401),
+    ("POST", f"{API}/auth/refresh", 401),
+    ("POST", f"{API}/auth/logout", 204),
+    ("GET", f"{API}/urls", 401),
+    ("GET", f"{API}/urls/abcDEF1/stats", 401),
+    ("DELETE", f"{API}/urls/abcDEF1", 401),
 ]
 
 
-@pytest.mark.parametrize(("method", "path"), LIMITED_BY_DEFAULT)
-async def test_every_other_route_shares_the_default_limit(limits, method: str, path: str) -> None:
+@pytest.mark.parametrize(("method", "path", "own_answer"), LIMITED_BY_DEFAULT)
+async def test_every_other_route_shares_the_default_limit(
+    limits: SetLimits, method: str, path: str, own_answer: int
+) -> None:
     limits(DEFAULT=2)
     async with client_from("203.0.113.5") as client:
-        # Whatever the route answers on its own (200, 401, 204...), it is never 429 here.
-        assert (await client.request(method, path)).status_code != 429
-        assert (await client.request(method, path)).status_code != 429
+        assert (await client.request(method, path)).status_code == own_answer
+        assert (await client.request(method, path)).status_code == own_answer
         assert (await client.request(method, path)).status_code == 429
 
 
@@ -402,7 +417,7 @@ def test_every_route_has_a_rate_limit() -> None:
         if isinstance(route, APIRoute)
     ]
     unlimited = [
-        f"{sorted(r.methods)} {r.path}"
+        f"{sorted(r.methods or [])} {r.path}"
         for r in api_routes
         if not any(
             d.call is not None and d.call.__module__ == "app.dependencies.ratelimit"
@@ -414,7 +429,7 @@ def test_every_route_has_a_rate_limit() -> None:
 
 
 async def test_a_limited_request_never_reaches_postgres(
-    limits, postgres_queries: list[str]
+    limits: SetLimits, postgres_queries: list[str]
 ) -> None:
     limits(SHORTEN_ANONYMOUS=1)
     async with client_from("203.0.113.5") as client:
@@ -427,7 +442,7 @@ async def test_a_limited_request_never_reaches_postgres(
 # ---- settings -------------------------------------------------------------------------------
 
 
-async def test_a_token_sent_under_another_scheme_is_not_an_account(limits) -> None:
+async def test_a_token_sent_under_another_scheme_is_not_an_account(limits: SetLimits) -> None:
     limits(SHORTEN_ANONYMOUS=1, SHORTEN_ACCOUNT=30)
     async with client_from("203.0.113.5") as client:
         token = await signup_token(client, "alice@example.com")
@@ -467,7 +482,7 @@ def test_limits_are_read_from_ratelimit_environment_variables(
     assert (config.LOGIN, config.PROXY_SECRET) == (7, "abc")
 
 
-async def test_an_empty_proxy_secret_is_the_same_as_none(limits) -> None:
+async def test_an_empty_proxy_secret_is_the_same_as_none(limits: SetLimits) -> None:
     limits(DEFAULT=1, PROXY_SECRET="")
     async with client_from("10.0.0.1") as client:
         first = await client.get(HEALTH, headers={"x-forwarded-for": "198.51.100.1"})
