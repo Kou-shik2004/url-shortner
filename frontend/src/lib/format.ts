@@ -10,6 +10,11 @@ const TIME = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 })
 
+// The day something was created, in the Creator's own time zone: "23 October 2026".
+export function formatDay(iso: string): string {
+  return DATE.format(new Date(iso))
+}
+
 // The Expiry is an exact moment, so the time is shown too: a link that "expires 2 November" is
 // not still working all day. Shown in the Creator's own time zone. Null: it never expires.
 export function formatExpiry(expiresAt: string | null): string | null {

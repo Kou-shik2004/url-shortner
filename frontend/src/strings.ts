@@ -4,10 +4,98 @@ const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`
 
 export const strings = {
-  appName: "URL Shortener",
+  appName: "Shorty",
   hero: {
     title: "Paste a long URL, get a short one.",
     body: "No account needed. Short URLs made without an account expire after 10 days.",
+    bodySignedIn: "You are signed in, so the short URLs you make never expire.",
+  },
+  header: {
+    dashboard: "Dashboard",
+    login: "Log in",
+    signup: "Sign up",
+    logout: "Log out",
+    logoutFailed: "Could not log out. Try again.",
+  },
+  dashboard: {
+    title: "Dashboard",
+    intro: "Short URLs you make while signed in never expire.",
+    listTitle: "Your short URLs",
+    loading: "Loading your short URLs",
+    empty: {
+      title: "No short URLs yet",
+      body: "Shorten a URL above and it will show up here.",
+    },
+    loadFailed: {
+      title: "Could not load your short URLs",
+      body: "Check your connection and try again.",
+      retry: "Try again",
+    },
+    columns: {
+      short: "Short URL",
+      long: "Long URL",
+      created: "Created",
+      clicks: "Clicks",
+      actions: "Actions",
+    },
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Could not copy",
+    copiedAnnouncement: "Short URL copied to the clipboard",
+    delete: "Delete",
+    deleteConfirm: {
+      title: "Delete this short URL?",
+      body: (code: string) =>
+        `${code} will stop working. This cannot be undone.`,
+      cancel: "Cancel",
+      confirm: "Delete",
+    },
+    deleteFailed: "Could not delete the short URL. Try again.",
+  },
+  auth: {
+    emailLabel: "Email",
+    emailPlaceholder: "you@example.com",
+    passwordLabel: "Password",
+    passwordHint: "8 to 128 characters.",
+    login: {
+      title: "Log in",
+      submit: "Log in",
+      submitting: "Logging in…",
+      switchPrompt: "No account yet?",
+      switchLink: "Sign up",
+    },
+    signup: {
+      title: "Sign up",
+      submit: "Create account",
+      submitting: "Creating account…",
+      switchPrompt: "Already have an account?",
+      switchLink: "Log in",
+    },
+    fieldErrors: {
+      emailEmpty: "Enter your email.",
+      emailInvalid: "Enter a valid email address.",
+      emailTaken: "An account with this email already exists. Log in instead.",
+      passwordEmpty: "Enter your password.",
+      passwordRule: "Use a password of 8 to 128 characters.",
+    },
+    alerts: {
+      loginFailed: {
+        title: "Could not log in",
+        message:
+          "The email or the password is wrong. Check them and try again.",
+      },
+      rateLimited: {
+        title: "Too many attempts",
+        message: (seconds: number | null) =>
+          seconds === null
+            ? "Wait a minute and try again."
+            : `Try again in ${plural(seconds, "second")}.`,
+      },
+      generic: {
+        title: "Something went wrong",
+        message: "The server could not do this. Try again in a moment.",
+      },
+    },
   },
   form: {
     cardTitle: "Shorten a URL",

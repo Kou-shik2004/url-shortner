@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 
-import { ShortenCard } from "@/components/shorten-card"
+import { TitledCard } from "@/components/titled-card"
 import { ShortenForm } from "@/components/shorten-form"
 import { ShortUrlResult } from "@/components/short-url-result"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -286,37 +286,37 @@ function ComponentIndex() {
       <Section title="Form, in the card">
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Specimen caption="idle">
-            <ShortenCard title={strings.form.cardTitle}>
+            <TitledCard title={strings.form.cardTitle}>
               <ShortenForm
                 value=""
                 onValueChange={noop}
                 onSubmit={noop}
                 pending={false}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="filled">
-            <ShortenCard title={strings.form.cardTitle}>
+            <TitledCard title={strings.form.cardTitle}>
               <ShortenForm
                 value={LONG_URL}
                 onValueChange={noop}
                 onSubmit={noop}
                 pending={false}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="submitting">
-            <ShortenCard title={strings.form.cardTitle}>
+            <TitledCard title={strings.form.cardTitle}>
               <ShortenForm
                 value={LONG_URL}
                 onValueChange={noop}
                 onSubmit={noop}
                 pending
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="422: not a URL">
-            <ShortenCard title={strings.form.cardTitle}>
+            <TitledCard title={strings.form.cardTitle}>
               <ShortenForm
                 value="not a url"
                 onValueChange={noop}
@@ -324,10 +324,10 @@ function ComponentIndex() {
                 pending={false}
                 fieldError={strings.fieldErrors.notAUrl}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="429: too many requests">
-            <ShortenCard title={strings.form.cardTitle}>
+            <TitledCard title={strings.form.cardTitle}>
               <ShortenForm
                 value={LONG_URL}
                 onValueChange={noop}
@@ -338,10 +338,10 @@ function ComponentIndex() {
                   message: strings.alerts.rateLimited.message(42),
                 }}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="network error">
-            <ShortenCard title={strings.form.cardTitle}>
+            <TitledCard title={strings.form.cardTitle}>
               <ShortenForm
                 value={LONG_URL}
                 onValueChange={noop}
@@ -352,7 +352,7 @@ function ComponentIndex() {
                   message: strings.alerts.network.message,
                 }}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
         </div>
       </Section>
@@ -360,7 +360,7 @@ function ComponentIndex() {
       <Section title="Result, in the card">
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Specimen caption="anonymous link, with Expiry">
-            <ShortenCard title={strings.result.cardTitle}>
+            <TitledCard title={strings.result.cardTitle}>
               <ShortUrlResult
                 longUrl={LONG_URL}
                 shortUrl={SHORT_URL}
@@ -370,10 +370,10 @@ function ComponentIndex() {
                 onCopy={noop}
                 onShortenAnother={noop}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="copied">
-            <ShortenCard title={strings.result.cardTitle}>
+            <TitledCard title={strings.result.cardTitle}>
               <ShortUrlResult
                 longUrl={LONG_URL}
                 shortUrl={SHORT_URL}
@@ -383,10 +383,10 @@ function ComponentIndex() {
                 onCopy={noop}
                 onShortenAnother={noop}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="copy refused by the browser">
-            <ShortenCard title={strings.result.cardTitle}>
+            <TitledCard title={strings.result.cardTitle}>
               <ShortUrlResult
                 longUrl={LONG_URL}
                 shortUrl={SHORT_URL}
@@ -396,10 +396,10 @@ function ComponentIndex() {
                 onCopy={noop}
                 onShortenAnother={noop}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="Account link, never expires">
-            <ShortenCard title={strings.result.cardTitle}>
+            <TitledCard title={strings.result.cardTitle}>
               <ShortUrlResult
                 longUrl={LONG_URL}
                 shortUrl={SHORT_URL}
@@ -409,10 +409,10 @@ function ComponentIndex() {
                 onCopy={noop}
                 onShortenAnother={noop}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
           <Specimen caption="very long Long URL (the field scrolls, the layout holds)">
-            <ShortenCard title={strings.result.cardTitle}>
+            <TitledCard title={strings.result.cardTitle}>
               <ShortUrlResult
                 longUrl="https://docs.example.com/bundle?cluster=true&exclude_metadata_filter.field=display-type&exclude_metadata_filter.value=hidden&page=3&session=0123456789abcdef"
                 shortUrl={SHORT_URL}
@@ -422,7 +422,7 @@ function ComponentIndex() {
                 onCopy={noop}
                 onShortenAnother={noop}
               />
-            </ShortenCard>
+            </TitledCard>
           </Specimen>
         </div>
       </Section>

@@ -83,6 +83,12 @@
   --destructive: #ff7a6e;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -95,7 +101,16 @@
   }
 }
 
-/* The one oversized step of the type scale: the page heading. */
+/* The type scale has two big steps: the page heading and the title of a page section. */
+@utility type-heading {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+/* The oversized step: the page heading. */
 @utility type-display {
   font-family: var(--font-heading);
   font-size: clamp(2.25rem, 1.25rem + 3vw, 3.5rem);

@@ -61,6 +61,11 @@ below is mine to do and prove. No step may be skipped because "the tests pass".
 - Rate limiting (ticket 10): the exact request that crosses the limit, per IP and per Account,
   the client IP behind the Vercel proxy.
 - Cleanup (ticket 09): only expired links go, never an Account's link.
+- Accounts in the browser (ticket 12): the access token never reaches storage; the refresh token rotates, so
+  concurrent 401s share one refresh and a reload during a refresh must not be trusted in a test (wait for the page to
+  settle first); a refresh refused in the middle of use must sign the page out, not only clear the token; a request sent
+  without a token is never retried; sign-up and login limits (3 and 5 a minute) are used by rejected requests too; a
+  background delete (202) must not bring the row back; every "nothing happens" path needs a visible message.
 - Shorten page (ticket 11): every API error shape (422 types, 429 with and without `Retry-After`, network
   failure, 5xx) maps to a friendly message; the Expiry time at midnight and in the Creator's time zone;
   the dev proxy matches exactly 7-character codes (6 and 8 stay with the app); a layout that collapses

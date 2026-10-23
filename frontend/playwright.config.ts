@@ -8,8 +8,8 @@ export default defineConfig({
   // client may make, so the requests are budgeted and the 429 test runs last.
   workers: 1,
   fullyParallel: false,
-  globalSetup: "./e2e/reset-rate-limit.ts",
-  globalTeardown: "./e2e/reset-rate-limit.ts",
+  globalSetup: "./e2e/reset.ts",
+  globalTeardown: "./e2e/reset.ts",
   use: {
     baseURL: "http://localhost:5173",
     // The Expiry is shown in the browser's time zone; fixing it makes the expected text exact.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { formatExpiry } from "./format"
+import { formatDay, formatExpiry } from "./format"
 
 // `npm test` runs with TZ=UTC, so these are the dates a Creator in UTC reads. The first input is
 // a real `expires_at` of POST /api/v1/urls (microseconds and a Z, as FastAPI writes it).
@@ -16,5 +16,15 @@ describe("formatExpiry", () => {
 
   it("is null for a link that never expires (an Account's link)", () => {
     expect(formatExpiry(null)).toBeNull()
+  })
+})
+
+describe("formatDay", () => {
+  it.each([
+    ["2026-10-23T16:23:24.236279Z", "23 October 2026"],
+    ["2026-01-01T00:05:00Z", "1 January 2026"],
+    ["2026-12-31T23:59:00Z", "31 December 2026"],
+  ])("%s reads as %s", (iso, expected) => {
+    expect(formatDay(iso)).toBe(expected)
   })
 })

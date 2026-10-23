@@ -1,28 +1,10 @@
-import { createServer, type Server } from "node:http"
-
 import { expect, test, type Page } from "@playwright/test"
 
-// Runs in a real browser against the real API. The API rejects `localhost` (its own public host
-// name) as a destination, so tests shorten URLs on 127.0.0.1. A small server on that host plays
-// the outside website, so a redirect lands on a real page.
-const OUTSIDE_SITE_PORT = 5199
-const DESTINATION = `http://127.0.0.1:${OUTSIDE_SITE_PORT}/`
-const DESTINATION_PAGE = "Destination reached"
-let outsideSite: Server
+import { DESTINATION, DESTINATION_PAGE, withOutsideSite } from "./support.ts"
 
-test.beforeAll(async () => {
-  outsideSite = createServer((_request, response) => {
-    response.setHeader("content-type", "text/html")
-    response.end(`<h1>${DESTINATION_PAGE}</h1>`)
-  })
-  await new Promise<void>((done) =>
-    outsideSite.listen(OUTSIDE_SITE_PORT, "127.0.0.1", done)
-  )
-})
+// Runs in a real browser against the real API. See support.ts for the destination used.
+withOutsideSite()
 
-test.afterAll(async () => {
-  await new Promise((done) => outsideSite.close(done))
-})
 const MONTHS = [
   "January",
   "February",
