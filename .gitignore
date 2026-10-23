@@ -41,3 +41,6 @@ playwright/.cache/
 
 # Working notes (plans, todos, debug logs) — never tracked
 .notes/
+
+# Brainstorming visual companion mockups
+.superpowers/

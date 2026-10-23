@@ -260,10 +260,11 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 - Malicious-URL checks (e.g. Google Safe Browsing).
 - Zero-loss Click counting (Redis persistence or a durable queue).
 - Multiple backend instances or horizontal scaling.
-- Automated frontend tests.
 - Custom domains.
 
 ## Further Notes
+
+- The frontend has automated tests (decided in ticket 11): Vitest for logic and components, Playwright in a real browser against the real stack. `.claude/rules/testing.md` applies to frontend tickets too. (This spec once listed them as out of scope.)
 
 - The time budget is 3-4 days at about 6-7 hours/day. Prefer the simplest implementation that meets each decision.
 - The build order puts deployment last, so cookie, proxy and real-IP behavior (ADR 0004) is first exercised on the final day. Leave time for it.

@@ -1,0 +1,36 @@
+# Frontend CI: lint, type check, unit tests and the production build.
+# Runs only when files that affect the frontend change. The Playwright tests (frontend/e2e) are not
+# run here: they need the whole Compose stack (API, Postgres, Redis); run them locally with
+# `npm run test:e2e` in frontend/.
+name: frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/**"
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # Matches @types/node in package.json.
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

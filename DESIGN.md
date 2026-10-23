@@ -1,0 +1,166 @@
+---
+name: URL Shortener
+description: A dark, quiet tool. Paste a long URL, get a short URL, copy it. One amber button is the only loud thing.
+colors:
+  background: "#101214"
+  surface: "#181b1e"
+  surface-raised: "#1f2327"
+  border: "#2a2e33"
+  border-field: "#697078"
+  foreground: "#ecebe6"
+  foreground-muted: "#9a9ea4"
+  primary: "#f5b83d"
+  on-primary: "#101214"
+  destructive: "#ff7a6e"
+typography:
+  display:
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
+    fontSize: "56px"
+    fontWeight: 700
+    lineHeight: 1.08
+    letterSpacing: "-0.025em"
+  body:
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 600
+    lineHeight: 1.4
+  url:
+    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.4
+rounded:
+  base: "2px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "48px"
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.base}"
+    height: "44px"
+    padding: "0 20px"
+  button-primary-large:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.base}"
+    height: "48px"
+    padding: "0 24px"
+  button-outline:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.base}"
+    height: "44px"
+    padding: "0 20px"
+  field:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.base}"
+    height: "44px"
+    padding: "0 14px"
+  card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.base}"
+    padding: "24px"
+---
+
+## Overview
+
+A single-purpose tool, not a landing page. The Creator pastes a long URL and gets a short URL.
+The layout follows tinyurl.com (the Creator's reference, used for structure and flow, not
+pixels): a header bar, then two columns. Heading and one short paragraph on the left; one card on
+the right. The result replaces the form inside the same card.
+
+Screen type: operate. The one question it answers: "What is my short URL?"
+Mood: a quiet console. Dark, sharp corners, one warm accent.
+
+## Colors
+
+Names are jobs, not looks. Only neutrals, one accent and one error color.
+
+In code these are the shadcn tokens in `frontend/src/index.css`: `background` is `--background`,
+`surface` is `--card` (and `--popover`), `surface-raised` is `--secondary`, `--muted` and `--accent`,
+`border` is `--border`, `border-field` is `--input`, `foreground` and `foreground-muted` are
+`--foreground` and `--muted-foreground`, `primary` and `on-primary` are `--primary` and
+`--primary-foreground`, `destructive` is `--destructive`. Focus uses `--ring` (amber).
+
+- `background` is the page. `surface` is the card. `surface-raised` is hover and subtle fills.
+- `foreground` is text; `foreground-muted` is secondary text (6.4:1 on the card, passes AA).
+- `primary` (amber) is the only accent. It is used for the primary button, the focus ring and
+  text links, and nothing else.
+- `destructive` is for errors only, always with a message in words (never color alone).
+- `border` is for decoration. `border-field` is the edge of an input (3.45:1 on the card; WCAG
+  wants 3:1 for the boundary of a control).
+
+## Typography
+
+Schibsted Grotesk for text, JetBrains Mono for URLs (a URL is data; mono lets the Creator read
+every character). One oversized step: `display`, used once, for the page heading (56px at most; the CSS
+scales it down on narrow screens with `clamp(2.25rem, 1.25rem + 3vw, 3.5rem)`). Everything
+else is 14px or 16px.
+
+## Layout
+
+Desktop first: checked at 1280, 1440 and 1920 wide. Content is capped at a readable width and
+centered; the card is about 560px wide. Under about 900px the two columns stack, heading first.
+Spacing uses the 4/8/16/24/48 scale only. Density: medium; controls are 44px high (48px for the
+one large button).
+
+## Elevation & Depth
+
+None. Depth comes from `surface` against `background` and a 1px `border`. No shadows, no glows,
+no blur.
+
+## Shapes
+
+One radius: 2px, on every control and the card. No pills, no mixed radii.
+
+## Components
+
+- **Button primary** (amber): the one main action in view. "Shorten URL" before a result.
+  Large size for "Shorten another URL" after a result.
+- **Button outline**: secondary actions: "Visit URL", "Copy". After a copy, the label changes
+  to "Copied" for a moment.
+- **Field**: a labeled input. Label above ("Long URL", "Short URL"). Invalid state: red border
+  plus a message below it in words.
+- **Short URL field**: read-only, JetBrains Mono, with a copy icon button inside it.
+- **Alert**: form-level errors the field cannot hold (rate limit). Icon, short title, how to fix.
+- **Card**: the one container. Never nested in another card.
+
+Shown after a result, in this order: Long URL (read-only), Short URL (with copy icon), the
+Expiry line, the button row (Visit URL, Copy), then "Shorten another URL". No QR code, no
+Share, no tabs, no recent-links list.
+
+## Do's and Don'ts
+
+**Do**
+- Use the words **URL**, **Long URL** and **Short URL**. Never "web address", "link" in the
+  form labels, or "tiny URL".
+- Use theme tokens (`bg-primary`, `text-muted-foreground`). Colors have jobs.
+- Give every state: idle, focus, filled, submitting, success, copied, error 422, error 429,
+  network error.
+- Write errors that say how to fix the problem. Keep all text in `src/strings.ts`.
+- Show the Expiry as a literal date and time in the Creator's time zone ("2 November 2026 at 16:23"): the link stops working at that moment, so a date alone would mislead.
+
+**Don't**
+- No gradients, gradient text, glows, glass, shadows, pulsing dots, emoji.
+- No second accent color. Amber is never used for decoration or for errors.
+- No raw hex or Tailwind palette classes (`bg-blue-500`) and no arbitrary values (`p-[13px]`).
+- No ALL CAPS eyebrow labels, section numbers, or `→` on every link.
+- No card inside a card, no icon tile above a heading, no fade-in on every section.
+- No QR code, Share button, tabs or plan upsell (TinyURL has them; this app does not).
+
+## References
+
+- tinyurl.com home page: layout and flow (hero + one card, result replaces the form, button
+  row, "shorten another"). Structure only.

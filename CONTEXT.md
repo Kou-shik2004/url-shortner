@@ -39,3 +39,10 @@ _Avoid_: User, profile, member
 **Visitor**:
 Anyone who opens a Short Link. Visitors are never required to sign in.
 _Avoid_: User, clicker, viewer
+
+## UI wording
+
+On the page itself (Creator's decision, 2026-10-24) the Destination URL field is labelled **Long URL**
+and the Short Link is shown as **Short URL**; buttons say "URL" too ("Shorten URL", "Visit URL",
+"Shorten another URL"). The page never says "web address" or "tiny URL". Code, tests, tickets and docs
+keep the terms above (Destination URL, Short Link). All page text lives in `frontend/src/strings.ts`.

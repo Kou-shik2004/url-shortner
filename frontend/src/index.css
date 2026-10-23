@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* The app is dark only (DESIGN.md). index.html sets class="dark" so the components' dark styles apply. */
+@custom-variant dark (&:is(.dark *));
+
+/* Lets the component index page (src/routes/dev) pin states with data-preview="hover focus active". */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &[data-preview~="hover"] {
+    @slot;
+  }
+}
+@custom-variant focus-visible (&:focus-visible, &[data-preview~="focus"]);
+@custom-variant active (&:active, &[data-preview~="active"]);
+
+@theme inline {
+  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* One radius for every component (DESIGN.md): 2px. */
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+}
+
+:root {
+  --radius: 2px;
+
+  /* Neutrals. */
+  --background: #101214;
+  --foreground: #ecebe6;
+  --card: #181b1e;
+  --card-foreground: #ecebe6;
+  --popover: #181b1e;
+  --popover-foreground: #ecebe6;
+  --secondary: #1f2327;
+  --secondary-foreground: #ecebe6;
+  --muted: #1f2327;
+  --muted-foreground: #9a9ea4;
+  --accent: #1f2327;
+  --accent-foreground: #ecebe6;
+  --border: #2a2e33;
+  --input: #697078; /* 3.45:1 on --card; WCAG wants 3:1 for the edge of a field */
+
+  /* The one accent: amber. Only the primary button, the focus ring and links use it. */
+  --primary: #f5b83d;
+  --primary-foreground: #101214;
+  --ring: #f5b83d;
+
+  /* Errors. */
+  --destructive: #ff7a6e;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* The one oversized step of the type scale: the page heading. */
+@utility type-display {
+  font-family: var(--font-heading);
+  font-size: clamp(2.25rem, 1.25rem + 3vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}

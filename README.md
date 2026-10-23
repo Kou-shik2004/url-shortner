@@ -22,6 +22,25 @@ docker compose up -d --build      # api, worker, beat, postgres, redis, redis-ca
 - `backend/` is bind-mounted and the API reloads on save. Restart Celery after task changes:
   `docker compose restart worker beat`
 
+## Frontend (Vite dev server)
+
+Needs the backend running (`docker compose up -d`). Node 24.
+
+```sh
+cd frontend
+npm install
+npm run dev              # http://localhost:5173; proxies /api and /{Short Code} to the API on :8000
+npm run generate-client  # after any API change: regenerates src/client from http://localhost:8000/openapi.json
+npm run lint && npm run typecheck && npm test && npm run build
+npm run test:e2e         # Playwright in a real browser against the running stack (see below)
+```
+
+- Component reference with every state of every component (development only): http://localhost:5173/dev/components
+- `npm run test:e2e` clears the rate limiter's counters in the general Redis before and after the run
+  (`frontend/e2e/reset-rate-limit.ts`, needs `docker compose`), so a run does not leave you rate limited.
+  First time on a machine: `npx playwright install chromium`.
+- Design decisions: `DESIGN.md` (tokens, components, do and don't), `PRODUCT.md` (users, purpose).
+
 ## Tests and checks
 
 Tests run inside the `api` container against real Postgres and Redis. They use a separate
@@ -36,4 +55,5 @@ docker compose exec api mypy .
 ```
 
 CI (GitHub Actions, `.github/workflows/backend.yml`) runs the same checks and tests on every pull request
-and push to `main` that changes backend files.
+and push to `main` that changes backend files. `.github/workflows/frontend.yml` runs ESLint, `tsc -b`, the
+Vitest tests and the production build when frontend files change (the Playwright tests need the whole stack, so they run locally).

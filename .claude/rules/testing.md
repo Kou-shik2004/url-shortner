@@ -61,6 +61,12 @@ below is mine to do and prove. No step may be skipped because "the tests pass".
 - Rate limiting (ticket 10): the exact request that crosses the limit, per IP and per Account,
   the client IP behind the Vercel proxy.
 - Cleanup (ticket 09): only expired links go, never an Account's link.
+- Shorten page (ticket 11): every API error shape (422 types, 429 with and without `Retry-After`, network
+  failure, 5xx) maps to a friendly message; the Expiry time at midnight and in the Creator's time zone;
+  the dev proxy matches exactly 7-character codes (6 and 8 stay with the app); a layout that collapses
+  only on the real page (check widths in the browser, not only in a component list). Playwright tests
+  share the anonymous rate limit (10 per minute), so budget requests, keep tests independent (a worker
+  restarts after a failure and loses variables), and reset the limiter in global setup and teardown.
 
 ## How tests run
 
@@ -69,6 +75,9 @@ below is mine to do and prove. No step may be skipped because "the tests pass".
   with `app.dependency_overrides` (`fastapi.md`, Testing). Celery-side code has no dependency
   injection, so its service functions take their clients as arguments and tests pass the failing
   client directly (ticket 07's flush tests).
+- Frontend: Playwright tests run in a real browser against the real stack. Vitest page tests give the
+  HTTP client a stand-in `fetch` only to see what the page sends and to replay answers copied from the
+  real API; they never replace the Playwright tests. Expected texts are literals, not `strings.ts` values.
 - Use `pytest.mark.parametrize` for input tables, with accepted and rejected cases together.
 - Every assertion checks a specific status code, header or body value. `is not None` and
   `!= 500` are not assertions.

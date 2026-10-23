@@ -29,6 +29,7 @@ Each file has one job. They are written not to overlap; if two ever seem to clas
 
 - Spec: `.scratch/url-shortener-v1/spec.md`. Tickets: `.scratch/url-shortener-v1/issues/`.
 - Folder layout, libraries, quality gates, dev workflow: `docs/project-structure.md`.
+- Frontend design (slop tells, process, tools, wiring): `docs/frontend-design.md`. Read it before any frontend ticket.
 - Domain glossary: `CONTEXT.md`. Use its terms in code, tests and tickets; never say "user" (it is Creator, Account or Visitor).
 - Decisions: `docs/adr/`.
 - `docs/current_idea.md` is an early draft, superseded by the spec.
