@@ -31,12 +31,16 @@ afterEach(() => {
 })
 
 describe("SiteHeader: signed out", () => {
-  it("shows the name, a Log in link and a Sign up link, and no account links", async () => {
+  it("shows the name, Features, a Log in link and a Sign up link, and no account links", async () => {
     await renderInApp(<SiteHeader />, null)
 
     expect(await screen.findByRole("link", { name: "Shorty" })).toHaveAttribute(
       "href",
       "/"
+    )
+    expect(screen.getByRole("link", { name: "Features" })).toHaveAttribute(
+      "href",
+      "/#features"
     )
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
       "href",

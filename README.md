@@ -1,6 +1,6 @@
-# URL Shortener
+# Shorty
 
-Turns long URLs into 7-character Short Links. FastAPI + Celery backend, React frontend.
+A URL shortener: turns long URLs into 7-character Short Links. FastAPI + Celery backend, React frontend.
 See `.scratch/url-shortener-v1/spec.md` for the spec and `docs/project-structure.md` for the layout.
 
 ## Backend (Docker Compose)
@@ -37,8 +37,10 @@ npm run test:e2e         # Playwright in a real browser against the running stac
 
 - Component reference with every state of every component (development only): http://localhost:5173/dev/components
 - `npm run test:e2e` clears the rate limiter's counters in the general Redis before and after the run
-  (`frontend/e2e/reset-rate-limit.ts`, needs `docker compose`), so a run does not leave you rate limited.
+  (`frontend/e2e/reset.ts`, needs `docker compose`), so a run does not leave you rate limited.
   First time on a machine: `npx playwright install chromium`.
+- The e2e run makes its own Accounts (emails `e2e-*@example.com`) and removes them, with their links, before and after the run.
+- Pages: `/` (shorten + features), `/login`, `/signup`, `/dashboard` (signed in only).
 - Design decisions: `DESIGN.md` (tokens, components, do and don't), `PRODUCT.md` (users, purpose).
 
 ## Tests and checks

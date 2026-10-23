@@ -415,3 +415,65 @@ test.describe("staying signed in", () => {
     expect(consoleErrors).toEqual([])
   })
 })
+
+test.describe("the landing page", () => {
+  test("the sections are there and the Features link goes to them", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await expect(
+      page.getByRole("heading", { level: 2, name: "What you get with Shorty" })
+    ).toBeVisible()
+    for (const title of [
+      "A short URL for any long one",
+      "No account needed",
+      "Keep short URLs as long as you like",
+      "Know how often a short URL is opened",
+      "Opens straight away",
+    ]) {
+      await expect(
+        page.getByRole("heading", { level: 3, name: title })
+      ).toBeVisible()
+    }
+
+    await page
+      .getByRole("banner")
+      .getByRole("link", { name: "Features" })
+      .click()
+
+    await expect(page).toHaveURL(/#features$/)
+    await expect(
+      page.getByRole("heading", { level: 2, name: "What you get with Shorty" })
+    ).toBeInViewport()
+  })
+
+  test("the call to action leads to Sign up", async ({ page }) => {
+    await page.goto("/")
+
+    await page
+      .getByRole("region", { name: "Keep your short URLs. Make an account." })
+      .getByRole("link", { name: "Sign up" })
+      .click()
+
+    await expect(page).toHaveURL("/signup")
+  })
+
+  for (const width of [1280, 1920]) {
+    test(`no horizontal scrolling at ${width}px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto("/")
+      await expect(
+        page.getByRole("heading", {
+          level: 2,
+          name: "What you get with Shorty",
+        })
+      ).toBeVisible()
+
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth
+        )
+      ).toBe(true)
+    })
+  }
+})

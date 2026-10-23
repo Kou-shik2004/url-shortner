@@ -24,12 +24,17 @@ background jobs, rate limiting, token auth).
 ## Positioning
 
 The short URLs live on the project's own domain, not a third-party shortener's. Anonymous short
-URLs are free and need no account but expire after 10 days; Account short URLs never expire.
+URLs need no account but expire after 10 days; Account short URLs never expire.
 
 ## Capabilities and Constraints
 
 - Paste a Destination URL (http or https, at most 2048 characters), get a Short Link with a
   7-character Short Code, a Visit button, a Copy button and, for anonymous links, the Expiry.
+- The home page also explains what Shorty does (a grid of feature cards, true facts only) and
+  invites visitors to make an account.
+- Sign up, Log in and Log out with an email and a password. A signed-in Account sees a dashboard
+  with all its Short Links (Short URL, Long URL, day created, Click Count), can make new ones
+  (they never expire), copy them and delete them after a confirmation.
 - Every endpoint is rate limited; the page must show a readable message for 422 (invalid URL)
   and 429 (too many requests, with how long to wait).
 - No custom domains, no custom Short Codes, no QR codes, no sharing buttons, no detailed
@@ -37,7 +42,7 @@ URLs are free and need no account but expire after 10 days; Account short URLs n
 - Terms in the UI: "Long URL" and "Short URL" are the field labels (the Creator's decision,
   2026-10-24). In code, tickets and docs the glossary terms (Destination URL, Short Link)
   stay, see `CONTEXT.md`.
-- Product name: not decided. The page uses "URL Shortener" until the Creator picks one.
+- Product name: **Shorty** (the Creator's decision, 2026-10-24).
 
 ## Brand Commitments
 
@@ -47,7 +52,9 @@ and the tinyurl.com layout and flow as the structural reference. Visual details 
 
 ## Evidence on Hand
 
-No testimonials, customers, usage numbers or logo exist. None may be invented in the UI.
+No testimonials, customers, usage numbers or logo exist. None may be invented in the UI. Anything
+made up to show a feature (an example link, a click count) is labelled "Example". Whether the
+service is free is not a decided fact; the UI does not say it.
 
 ## Product Principles
 

@@ -33,6 +33,13 @@ export function SiteHeader() {
           aria-label="Main"
           className="flex items-center gap-6 text-sm font-semibold"
         >
+          <Link
+            to="/"
+            hash="features"
+            className="text-muted-foreground hover:text-foreground"
+          >
+            {strings.header.features}
+          </Link>
           {session === null && (
             <>
               <Link
