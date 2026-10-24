@@ -1,0 +1,16 @@
+- [Interview via AskUserQuestion](interview-via-askuserquestion.md) — ask grilling questions with the tool, not markdown lists
+- [current_idea.md not binding](current-idea-not-binding.md) — AI-written draft; every item is open for discussion
+- [Verify every ticket](verify-every-ticket.md) — agent + human verification per ticket; never size by hours
+- [Agent picks libraries](agent-picks-libraries.md) — research and choose libraries myself; ask only real design questions
+- [No Codex in this project](no-codex-in-project.md) — skip Codex /import suggestions
+- [Standard is the standard](standard-is-the-standard.md) — apply fastapi.md code rules fully, don't ask; only folder layout follows project size
+- [Review scope: current ticket only](review-scope-current-ticket.md) — serious issues + doc mismatches only; no nitpicks or future-ticket worries
+- [Plans short, with reasons](plans-short-with-reasons.md) — short what+why steps; every FK states ON DELETE
+- [Redis naming](redis-naming.md) — say general Redis and cache Redis, never main Redis
+- [Manual tests use Swagger](manual-tests-use-swagger.md) — Swagger + browser tab for API steps; terminal only for docker/DB/Redis
+- [No invented numbers in copy](no-invented-numbers-in-copy.md) — no specs, limits, examples or claims in UI copy unless asked
+- [Missing tool: say what to install](missing-tool-say-what-to-install.md) — workaround first (Playwright script), then name the tool
+- [Interactive, attractive UI](landing-must-be-interactive-and-attractive.md) — static cards rejected; research hover states, 3 rendered options
+- [shadcn add overwrites edits](shadcn-add-overwrites-edited-files.md) — dry-run and diff; never `yes y`
+- [Decide small polish myself](decide-small-polish-myself.md) — leftovers are mine to pick; read the commit first; no restyle of pages called enough
+- [Announce long runs, decide myself](announce-long-runs-and-decide-myself.md) — say what a >1 min run is first; one question round max; check settings with a short run
