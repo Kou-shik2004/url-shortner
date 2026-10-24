@@ -276,3 +276,81 @@ describe("AuthForm: sign up", () => {
     expect(message.id).not.toBe("")
   })
 })
+
+describe("AuthForm: focus goes to the first field with a message", () => {
+  it("nothing typed: the email field, not the button that was pressed", async () => {
+    const { user } = renderForm("login")
+
+    await user.click(submit("Log in"))
+
+    expect(email()).toHaveFocus()
+  })
+
+  it("a good email and a 7-character password: the password field", async () => {
+    const { user } = renderForm("signup")
+    await user.type(email(), "creator@example.com")
+    await user.type(password(), "1234567")
+
+    await user.click(submit("Create account"))
+
+    expect(password()).toHaveFocus()
+  })
+
+  it("409 (email taken, found by the server): the email field", async () => {
+    fetchMock.mockResolvedValue(
+      json({ detail: "Email already registered" }, { status: 409 })
+    )
+    const { user } = renderForm("signup")
+    await user.type(email(), "creator@example.com")
+    await user.type(password(), "correct-horse")
+
+    await user.click(submit("Create account"))
+
+    await screen.findByText(
+      "An account with this email already exists. Log in instead."
+    )
+    expect(email()).toHaveFocus()
+  })
+
+  it("422 about the password (found by the server): the password field", async () => {
+    // The shape FastAPI answers with for a rejected field.
+    fetchMock.mockResolvedValue(
+      json(
+        {
+          detail: [
+            {
+              type: "string_too_short",
+              loc: ["body", "password"],
+              msg: "String should have at least 8 characters",
+              input: "correct-horse",
+            },
+          ],
+        },
+        { status: 422 }
+      )
+    )
+    const { user } = renderForm("signup")
+    await user.type(email(), "creator@example.com")
+    await user.type(password(), "correct-horse")
+
+    await user.click(submit("Create account"))
+
+    await screen.findByText("Use a password of 8 to 128 characters.")
+    expect(password()).toHaveFocus()
+  })
+
+  it("a wrong login (an alert, no field to point at): focus stays where the Creator pressed", async () => {
+    fetchMock.mockResolvedValue(
+      json({ detail: "Incorrect email or password" }, { status: 401 })
+    )
+    const { user } = renderForm("login")
+    await user.type(email(), "creator@example.com")
+    await user.type(password(), "wrong-password")
+
+    await user.click(submit("Log in"))
+
+    await screen.findByRole("alert")
+    expect(email()).not.toHaveFocus()
+    expect(password()).not.toHaveFocus()
+  })
+})

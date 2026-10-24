@@ -28,6 +28,11 @@ def test_every_route_lives_under_api_v1() -> None:
     }
 
 
+def test_the_api_is_called_shorty_in_swagger_and_openapi() -> None:
+    # The product is named Shorty; the generated frontend client and Swagger show this title.
+    assert create_app().openapi()["info"]["title"] == "Shorty"
+
+
 @pytest.fixture
 def app_in(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], FastAPI]:
     """Build the app as it starts with ENVIRONMENT set to the given value.

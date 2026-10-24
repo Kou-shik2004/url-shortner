@@ -1,4 +1,9 @@
-import { WarningCircleIcon } from "@phosphor-icons/react"
+import {
+  CheckIcon,
+  CopyIcon,
+  TrashIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 
@@ -35,7 +40,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { formatDay } from "@/lib/format"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { formatDay, withoutScheme } from "@/lib/format"
 import { useCopy } from "@/lib/use-copy"
 import { strings } from "@/strings"
 
@@ -45,6 +56,21 @@ const COUNT = new Intl.NumberFormat("en-GB")
 function copyLabel(copied: boolean, failed: boolean) {
   if (failed) return text.copyFailed
   return copied ? text.copied : text.copy
+}
+
+function CopyStateIcon({
+  copied,
+  failed,
+}: {
+  copied: boolean
+  failed: boolean
+}) {
+  if (failed) return <WarningCircleIcon aria-hidden="true" />
+  return copied ? (
+    <CheckIcon aria-hidden="true" />
+  ) : (
+    <CopyIcon aria-hidden="true" />
+  )
 }
 
 function LinkRow({
@@ -65,7 +91,7 @@ function LinkRow({
           rel="noopener noreferrer"
           className="text-primary underline-offset-4 hover:underline"
         >
-          {link.short_url}
+          {withoutScheme(link.short_url)}
         </a>
       </TableCell>
       <TableCell
@@ -80,22 +106,38 @@ function LinkRow({
       </TableCell>
       <TableCell>
         <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`${label} ${link.short_url}`}
-            onClick={() => copy(link.short_url)}
-          >
-            {label}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`${text.delete} ${link.short_url}`}
-            onClick={onDelete}
-          >
-            {text.delete}
-          </Button>
+          <Tooltip>
+            {/* Stays open after the click, so the word changes to "Copied". */}
+            <TooltipTrigger
+              closeOnClick={false}
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={`${label} ${link.short_url}`}
+                  onClick={() => copy(link.short_url)}
+                />
+              }
+            >
+              <CopyStateIcon copied={copied} failed={failed} />
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={`${text.delete} ${link.short_url}`}
+                  onClick={onDelete}
+                />
+              }
+            >
+              <TrashIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>{text.delete}</TooltipContent>
+          </Tooltip>
         </div>
         <span role="status" className="sr-only">
           {copied ? text.copiedAnnouncement : ""}
@@ -140,14 +182,26 @@ export function LinksList() {
 
   if (list.isPending) {
     return (
-      <div
-        role="status"
-        aria-label={text.loading}
-        className="flex flex-col gap-2"
-      >
-        <Skeleton className="h-11 w-full" />
-        <Skeleton className="h-11 w-full" />
-        <Skeleton className="h-11 w-full" />
+      <div role="status" aria-label={text.loading} className="border bg-card">
+        <div
+          data-skeleton-row="header"
+          className="flex items-center gap-6 border-b px-4 py-3"
+        >
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-4 w-20" />
+        </div>
+        {[0, 1, 2].map((row) => (
+          <div
+            key={row}
+            data-skeleton-row="body"
+            className="flex items-center gap-6 px-4 py-4"
+          >
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-4 w-64" />
+            <Skeleton className="h-4 w-24" />
+          </div>
+        ))}
       </div>
     )
   }
@@ -184,32 +238,34 @@ export function LinksList() {
           <AlertDescription>{text.deleteFailed}</AlertDescription>
         </Alert>
       )}
-      <div className="border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{text.columns.short}</TableHead>
-              <TableHead>{text.columns.long}</TableHead>
-              <TableHead>{text.columns.created}</TableHead>
-              <TableHead className="text-right">
-                {text.columns.clicks}
-              </TableHead>
-              <TableHead>
-                <span className="sr-only">{text.columns.actions}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {links.map((link) => (
-              <LinkRow
-                key={link.short_code}
-                link={link}
-                onDelete={() => askToDelete(link)}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <TooltipProvider>
+        <div className="border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{text.columns.short}</TableHead>
+                <TableHead>{text.columns.long}</TableHead>
+                <TableHead>{text.columns.created}</TableHead>
+                <TableHead className="text-right">
+                  {text.columns.clicks}
+                </TableHead>
+                <TableHead>
+                  <span className="sr-only">{text.columns.actions}</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {links.map((link) => (
+                <LinkRow
+                  key={link.short_code}
+                  link={link}
+                  onDelete={() => askToDelete(link)}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </TooltipProvider>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>

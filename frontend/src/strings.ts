@@ -5,6 +5,13 @@ const plural = (count: number, word: string) =>
 
 export const strings = {
   appName: "Shorty",
+  // The browser tab title of each page. The home page one is also the default for any other page.
+  titles: {
+    home: "Shorty: paste a long URL, get a short one",
+    login: "Log in - Shorty",
+    signup: "Sign up - Shorty",
+    dashboard: "Dashboard - Shorty",
+  },
   hero: {
     title: "Paste a long URL, get a short one.",
     body: "No account needed. Short URLs made without an account expire after 10 days.",

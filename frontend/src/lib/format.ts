@@ -22,3 +22,8 @@ export function formatExpiry(expiresAt: string | null): string | null {
   const moment = new Date(expiresAt)
   return `${DATE.format(moment)} at ${TIME.format(moment)}`
 }
+
+// A Short URL as it is read in a table: the scheme adds length and no meaning. Only the start is cut.
+export function withoutScheme(url: string): string {
+  return url.replace(/^https?:\/\//, "")
+}

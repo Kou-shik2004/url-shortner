@@ -163,11 +163,15 @@ One radius: 2px, on every control and the card. No pills, no mixed radii.
   password rule (8 to 128 characters) is shown under the field on Sign up before a mistake can
   happen, because sign-up allows 3 requests a minute and a rejected one counts.
 - **Table** (dashboard): a real table of the Account's short URLs: Short URL (an amber text
-  link), Long URL (cut off, full text in a tooltip), day created, clicks (right-aligned), and a
-  quiet Copy and Delete in each row.
+  link, shown without `http://` or `https://`; the link and the copied text keep the full URL),
+  Long URL (cut off, full text in a tooltip), day created, clicks (right-aligned), and Copy and
+  Delete as quiet icon buttons. The word shows in a tooltip on hover and on keyboard focus; the
+  accessible name stays "Copy <short URL>" and "Delete <short URL>". After a copy the icon is a
+  check and the tooltip says "Copied" (a refused copy: a warning icon and "Could not copy").
 - **Alert dialog**: confirms a delete. The page behind it is dimmed with the page color, no blur.
 - **Empty state** and **Skeleton**: an empty dashboard invites the next action; loading shows
-  plain bars (they pulse only when the visitor allows motion).
+  bars in the shape of the table, a header row and three rows (they pulse only when the visitor
+  allows motion).
 
 Shown after a result, in this order: Long URL (read-only), Short URL (with copy icon), the
 Expiry line, the button row (Visit URL, Copy), then "Shorten another URL". No QR code, no

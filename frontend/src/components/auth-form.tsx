@@ -1,6 +1,6 @@
 import { WarningCircleIcon } from "@phosphor-icons/react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { sessionQueryOptions } from "@/auth/use-session"
 import { startSession, type Session } from "@/auth/session"
@@ -39,6 +39,8 @@ export function AuthForm({ mode, onSignedIn }: AuthFormProps) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [errors, setErrors] = useState<CredentialErrors>({})
+  const emailInput = useRef<HTMLInputElement>(null)
+  const passwordInput = useRef<HTMLInputElement>(null)
 
   const problem = mutation.isError
     ? describeAuthError(mutation.error)
@@ -58,16 +60,35 @@ export function AuthForm({ mode, onSignedIn }: AuthFormProps) {
     onSignedIn()
   }
 
+  // The pressed button holds the focus; a message the Creator cannot see from there is easy to miss.
+  function focusField(field: "email" | "password") {
+    ;(field === "email" ? emailInput : passwordInput).current?.focus()
+  }
+
   function submit() {
     const found = checkCredentials(mode, email, password)
     setErrors(found)
-    if (found.email || found.password) return
+    if (found.email || found.password) {
+      focusField(found.email ? "email" : "password")
+      return
+    }
     // An <input type="email"> already removes spaces around what was pasted.
     const address = email
     const onSuccess = (data: TokenResponse) => signedIn(data, address)
+    const onError = (error: unknown) => {
+      const found = describeAuthError(error)
+      if (found.kind === "field") focusField(found.field)
+    }
     if (mode === "login")
-      login.mutate({ body: { username: address, password } }, { onSuccess })
-    else signup.mutate({ body: { email: address, password } }, { onSuccess })
+      login.mutate(
+        { body: { username: address, password } },
+        { onSuccess, onError }
+      )
+    else
+      signup.mutate(
+        { body: { email: address, password } },
+        { onSuccess, onError }
+      )
   }
 
   // A message belongs to what was typed; editing starts a new attempt.
@@ -103,6 +124,7 @@ export function AuthForm({ mode, onSignedIn }: AuthFormProps) {
             type="email"
             autoComplete="email"
             autoFocus
+            ref={emailInput}
             placeholder={strings.auth.emailPlaceholder}
             value={email}
             onChange={(event) => edit("email", event.target.value)}
@@ -120,6 +142,7 @@ export function AuthForm({ mode, onSignedIn }: AuthFormProps) {
           <Input
             id="auth-password"
             type="password"
+            ref={passwordInput}
             autoComplete={
               mode === "login" ? "current-password" : "new-password"
             }

@@ -30,7 +30,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
 
 
 def create_app() -> FastAPI:
-    app_kwargs: dict[str, Any] = {"title": "URL Shortener", "lifespan": lifespan}
+    app_kwargs: dict[str, Any] = {"title": "Shorty", "lifespan": lifespan}
     if settings.ENVIRONMENT not in SHOW_DOCS_IN:
         app_kwargs["openapi_url"] = None  # also disables /docs and /redoc
     app = FastAPI(**app_kwargs)

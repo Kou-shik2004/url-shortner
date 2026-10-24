@@ -68,6 +68,9 @@ function renderList() {
   )
   return Object.assign(userEvent.setup(), { queryClient })
 }
+// Base UI gives the tooltip popup no `tooltip` role, so it is found by its slot and its text.
+const tooltipWith = (text: string) =>
+  screen.findByText(text, { selector: '[data-slot="tooltip-content"]' })
 const rowOf = (code: string) =>
   screen.getByRole("row", { name: new RegExp(code) })
 
@@ -80,6 +83,19 @@ describe("LinksList: what is shown", () => {
       await screen.findByRole("status", { name: "Loading your short URLs" })
     ).toBeInTheDocument()
     expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  })
+
+  it("while loading: the placeholder has the shape of the table (a header row and three rows)", async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    renderList()
+
+    const busy = await screen.findByRole("status", {
+      name: "Loading your short URLs",
+    })
+    expect(busy.querySelectorAll("[data-skeleton-row]")).toHaveLength(4)
+    expect(busy.querySelectorAll("[data-skeleton-row='header']")).toHaveLength(
+      1
+    )
   })
 
   it("no links yet: invites the Creator to make one", async () => {
@@ -112,8 +128,10 @@ describe("LinksList: what is shown", () => {
     ).toEqual(["Short URL", "Long URL", "Created", "Clicks", "Actions"])
     const [, first, second] = screen.getAllByRole("row")
     expect(
-      within(first).getByRole("link", { name: NEWER.short_url })
-    ).toHaveAttribute("href", NEWER.short_url)
+      within(first).getByRole("link", {
+        name: "localhost:8000/api/v1/urls/jlcYVYa",
+      })
+    ).toHaveAttribute("href", "http://localhost:8000/api/v1/urls/jlcYVYa")
     expect(within(first).getByText(NEWER.destination_url)).toBeInTheDocument()
     expect(within(first).getByText("23 October 2026")).toBeInTheDocument()
     expect(within(first).getByText("1,200")).toBeInTheDocument()
@@ -125,7 +143,9 @@ describe("LinksList: what is shown", () => {
     fetchMock.mockResolvedValue(json([NEWER]))
     renderList()
 
-    const link = await screen.findByRole("link", { name: NEWER.short_url })
+    const link = await screen.findByRole("link", {
+      name: "localhost:8000/api/v1/urls/jlcYVYa",
+    })
     expect(link).toHaveAttribute("target", "_blank")
     expect(link).toHaveAttribute("rel", "noopener noreferrer")
   })
@@ -359,5 +379,126 @@ describe("LinksList: copy", () => {
     expect(
       within(rowOf("jlcYVYa")).queryByRole("button", { name: /Copied/ })
     ).not.toBeInTheDocument()
+  })
+})
+
+describe("LinksList: icon buttons", () => {
+  it("Copy and Delete are icon buttons: the name is in aria-label, no visible text", async () => {
+    fetchMock.mockResolvedValue(json([NEWER]))
+    renderList()
+    await screen.findByRole("table")
+
+    const copy = within(rowOf("jlcYVYa")).getByRole("button", {
+      name: "Copy http://localhost:8000/api/v1/urls/jlcYVYa",
+    })
+    const remove = within(rowOf("jlcYVYa")).getByRole("button", {
+      name: "Delete http://localhost:8000/api/v1/urls/jlcYVYa",
+    })
+    expect(copy).toHaveTextContent("")
+    expect(remove).toHaveTextContent("")
+    expect(copy.querySelector("svg")).not.toBeNull()
+    expect(remove.querySelector("svg")).not.toBeNull()
+  })
+
+  it("the word shows on keyboard focus: Copy, then Delete", async () => {
+    fetchMock.mockResolvedValue(json([NEWER]))
+    const user = renderList()
+    await screen.findByRole("table")
+
+    // Tab order in the row: the Short URL link, then Copy, then Delete.
+    await user.tab()
+    await user.tab()
+    expect(await tooltipWith("Copy")).toBeInTheDocument()
+    await user.tab()
+    expect(await tooltipWith("Delete")).toBeInTheDocument()
+  })
+
+  it("the word shows on hover", async () => {
+    fetchMock.mockResolvedValue(json([NEWER]))
+    const user = renderList()
+    await screen.findByRole("table")
+
+    await user.hover(
+      within(rowOf("jlcYVYa")).getByRole("button", { name: /^Delete / })
+    )
+
+    expect(await tooltipWith("Delete")).toBeInTheDocument()
+  })
+
+  it("after a copy the button and its tooltip say Copied", async () => {
+    fetchMock.mockResolvedValue(json([NEWER]))
+    const user = renderList()
+    await screen.findByRole("table")
+
+    await user.click(
+      within(rowOf("jlcYVYa")).getByRole("button", { name: /^Copy / })
+    )
+
+    expect(
+      await within(rowOf("jlcYVYa")).findByRole("button", {
+        name: "Copied http://localhost:8000/api/v1/urls/jlcYVYa",
+      })
+    ).toBeInTheDocument()
+    expect(await tooltipWith("Copied")).toBeInTheDocument()
+  })
+
+  it("a refused copy says Could not copy in the tooltip", async () => {
+    fetchMock.mockResolvedValue(json([NEWER]))
+    const user = renderList()
+    await screen.findByRole("table")
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: vi
+          .fn()
+          .mockRejectedValue(new DOMException("Denied", "NotAllowedError")),
+      },
+      configurable: true,
+    })
+
+    await user.click(
+      within(rowOf("jlcYVYa")).getByRole("button", { name: /^Copy / })
+    )
+
+    expect(await tooltipWith("Could not copy")).toBeInTheDocument()
+  })
+})
+
+describe("LinksList: the copy icon follows the state", () => {
+  const iconOf = (code: string) =>
+    within(rowOf(code))
+      .getByRole("button", { name: /^(Copy|Copied|Could not copy) / })
+      .querySelector("svg")!.innerHTML
+
+  it("copy, check after a copy, warning after a refused copy: three different icons", async () => {
+    fetchMock.mockResolvedValue(json([NEWER, OLDER]))
+    const user = renderList()
+    await screen.findByRole("table")
+    const idle = iconOf("jlcYVYa")
+
+    await user.click(
+      within(rowOf("jlcYVYa")).getByRole("button", { name: /^Copy / })
+    )
+    await within(rowOf("jlcYVYa")).findByRole("button", { name: /^Copied / })
+    const copied = iconOf("jlcYVYa")
+    // The other row is untouched.
+    expect(iconOf("Ab3dE9f")).toBe(idle)
+
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: vi
+          .fn()
+          .mockRejectedValue(new DOMException("Denied", "NotAllowedError")),
+      },
+      configurable: true,
+    })
+    await user.click(
+      within(rowOf("Ab3dE9f")).getByRole("button", { name: /^Copy / })
+    )
+    await within(rowOf("Ab3dE9f")).findByRole("button", {
+      name: /^Could not copy /,
+    })
+    const failed = iconOf("Ab3dE9f")
+
+    expect(new Set([idle, copied, failed]).size).toBe(3)
   })
 })

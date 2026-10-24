@@ -588,3 +588,78 @@ test.describe("the landing page", () => {
     })
   }
 })
+
+test.describe("page titles", () => {
+  test("every page has its own title, also after moving between pages inside the app", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await expect(page).toHaveTitle("Shorty: paste a long URL, get a short one")
+
+    const header = page.getByRole("navigation", { name: "Main" })
+    await header.getByRole("link", { name: "Log in" }).click()
+    await expect(page).toHaveTitle("Log in - Shorty")
+
+    await header.getByRole("link", { name: "Sign up" }).click()
+    await expect(page).toHaveTitle("Sign up - Shorty")
+
+    await signUp(page)
+    await expect(page).toHaveTitle("Dashboard - Shorty")
+
+    await page.getByRole("link", { name: "Shorty" }).click()
+    await expect(page).toHaveTitle("Shorty: paste a long URL, get a short one")
+  })
+
+  test("a page opened directly has its title too", async ({ page }) => {
+    await page.goto("/login")
+    await expect(page).toHaveTitle("Log in - Shorty")
+    await page.goto("/signup")
+    await expect(page).toHaveTitle("Sign up - Shorty")
+  })
+})
+
+test.describe("the icon buttons of the dashboard", () => {
+  test("the word shows under the mouse and on Tab; Copy then says Copied", async ({
+    page,
+  }) => {
+    await signUp(page)
+    const short = await shortenOnDashboard(page)
+    await page.getByRole("button", { name: "Shorten another URL" }).click()
+    await page.reload()
+    const row = page.getByRole("row", { name: new RegExp(short.slice(-7)) })
+    const tip = (word: string) =>
+      page.locator('[data-slot="tooltip-content"]', { hasText: word })
+
+    await row.getByRole("button", { name: /^Copy / }).hover()
+    await expect(tip("Copy")).toBeVisible()
+
+    await row.getByRole("button", { name: /^Copy / }).click()
+    await expect(tip("Copied")).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      short
+    )
+
+    await page.mouse.move(0, 0)
+    await row.getByRole("link").focus()
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Tab")
+    await expect(row.getByRole("button", { name: /^Delete / })).toBeFocused()
+    await expect(tip("Delete")).toBeVisible()
+  })
+
+  test("Delete through the icon still asks first and then removes the row", async ({
+    page,
+  }) => {
+    await signUp(page)
+    const short = await shortenOnDashboard(page)
+    await page.getByRole("button", { name: "Shorten another URL" }).click()
+    await page.reload()
+    const row = page.getByRole("row", { name: new RegExp(short.slice(-7)) })
+
+    await row.getByRole("button", { name: /^Delete / }).click()
+    await expect(page.getByText("Delete this short URL?")).toBeVisible()
+    await page.getByRole("button", { name: "Delete", exact: true }).click()
+
+    await expect(row).toHaveCount(0)
+  })
+})

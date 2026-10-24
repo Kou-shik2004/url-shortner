@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { formatDay, formatExpiry } from "./format"
+import { formatDay, formatExpiry, withoutScheme } from "./format"
 
 // `npm test` runs with TZ=UTC, so these are the dates a Creator in UTC reads. The first input is
 // a real `expires_at` of POST /api/v1/urls (microseconds and a Z, as FastAPI writes it).
@@ -26,5 +26,22 @@ describe("formatDay", () => {
     ["2026-12-31T23:59:00Z", "31 December 2026"],
   ])("%s reads as %s", (iso, expected) => {
     expect(formatDay(iso)).toBe(expected)
+  })
+})
+
+describe("withoutScheme", () => {
+  it.each([
+    [
+      "http://localhost:8000/api/v1/urls/jlcYVYa",
+      "localhost:8000/api/v1/urls/jlcYVYa",
+    ],
+    ["https://shorty.example/Ab3dE9f", "shorty.example/Ab3dE9f"],
+    // Only the start is cut: a scheme inside the path stays.
+    ["https://shorty.example/https://x", "shorty.example/https://x"],
+    ["shorty.example/Ab3dE9f", "shorty.example/Ab3dE9f"],
+    // A scheme later in the text is not at the start, so it stays.
+    ["shorty.example/go?to=https://x", "shorty.example/go?to=https://x"],
+  ])("%s reads as %s", (url, expected) => {
+    expect(withoutScheme(url)).toBe(expected)
   })
 })
