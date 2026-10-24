@@ -1,8 +1,8 @@
 # 16: Landing page: interactive, attractive, and only what the Creator asked to say
 
-**Status:** ready-for-agent (rework: the first version was rejected by the Creator on 2026-10-24)
+**Status:** done (built and approved by the Creator on 2026-10-24)
 
-**Blocked by:** none (the first version exists, uncommitted, in `frontend/src/components/features.tsx`)
+**Blocked by:** none (version 1 is commit `795e167`; this rework replaces it)
 
 **What to build:** The home page below the hero form: a short section about what Shorty does, in cards that are
 **interactive** (hover and focus), with a colour scheme the Creator finds attractive. The Creator does not know frontend
@@ -68,3 +68,42 @@ Header with Features / Log in / Sign up, five static feature cards (`features.ts
 to action (`account-band.tsx`), footer. Its tests (`features.test.tsx`, parts of `account-band.test.tsx`, the landing
 block of `e2e/account.spec.ts`) must be rewritten with the new content. The header, footer, hero and call to action
 structure can stay if the Creator likes them.
+
+## What was built (2026-10-24)
+Research: `.notes/ticket-16/research.md` (nine sites, screenshots and videos). Short.io turned out to be the dark URL
+shortener the Creator could not find. The Creator chose by looking at three rendered directions and picked **C, warm ink
+and amber** (palette in `DESIGN.md`).
+
+Decisions by the Creator: three cards ("No account needed", "All your short URLs in one place", "Analytics"); the only
+interaction is a simple pop out on hover, no other animation ("it just pops out the card. That's it").
+Decisions by the agent (with reasons): the pop uses a shadow, so `DESIGN.md` now allows one shadow on the hovered card
+(the Creator saw it in the render and picked it); the cards hold no link, so they have no Tab stop and no keyboard
+version of the pop (a link added only to make Tab work would be invented UI); with reduced motion the card keeps the
+fill, border and shadow and does not move.
+
+Files: `features.tsx` (three cards), `index.css` (palette C tokens, `--shadow-pop`), `strings.ts` (`features`; the old
+`clicks`, `fast`, sample data removed), `account-band.tsx` unchanged (it takes the new tokens), `DESIGN.md`, `PRODUCT.md`,
+`testing.md` (landing risks).
+
+Tests: `features.test.tsx` (5), `e2e/account.spec.ts` "the landing page" (8): texts, no digit but "10 days", no demo
+data, exact `rgb()` colours, the hover pop (`translate` 0 -8px, `scale` 1.03, fill, shadow, border), the neighbour stays
+still, reduced motion, no horizontal scroll at 1280/1440/1920.
+Changed expected value: `shorten.spec.ts` field-edge colour `rgb(105, 112, 120)` -> `rgb(125, 115, 96)`, because the
+design's `border-field` changed from #697078 to #7d7360 (the Creator's chosen palette).
+
+Breaks tried by hand, each turned a test red: no rise; movement not gated by `motion-safe`; no lit border; scale 1.05;
+old card colour; old page colour; no raised fill; no shadow; id `features` renamed; a digit in a card text; "Example"
+label back; a changed card title. One wrong assumption of mine was found by a failing test (Tailwind 4 sets `translate`
+and `scale`, not `transform`); the code was right, the test was fixed.
+Not tested: touch screens (the hover rule is `@media (hover: hover)`, checked by reading the CSS, not by a touch device).
+
+## Review by a separate agent (2026-10-24), what was fixed
+- Real defect, fixed: a card flickered when the pointer rested on its lower edge (the card rises 8px, so its bottom edge
+  moved away from the pointer). The hover now belongs to a wrapper that does not move. Test added (red first).
+- `DESIGN.md` said card titles are 14 or 16px; they are 18px. Doc fixed. Off-scale 12px spacing replaced by 8px and 16px.
+- Tests added: a touch screen does not pop a card, widths 390, 768 and 1024, no link or button inside a card, the
+  "Example" check is now case-insensitive. A test that could never fail (removed card titles) was dropped.
+- Left as taste: the shadow darkens the neighbouring cards a little; the first and third cards have empty space at the
+  bottom because the grid makes the cards equal height.
+- Open for the Creator: the form placeholders (`https://example.com/a/very/long/path`, `you@example.com`) are example
+  text; the rule "no invented examples" was meant for the landing copy, so they were left.

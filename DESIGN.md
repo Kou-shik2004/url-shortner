@@ -1,16 +1,16 @@
 ---
 name: Shorty
-description: A dark, quiet tool. Paste a long URL, get a short URL, copy it. One amber button is the only loud thing.
+description: A dark, warm tool. Paste a long URL, get a short URL, copy it. Amber is the only accent; the feature cards pop out under the mouse.
 colors:
-  background: "#101214"
-  surface: "#181b1e"
-  surface-raised: "#1f2327"
-  border: "#2a2e33"
-  border-field: "#697078"
-  foreground: "#ecebe6"
-  foreground-muted: "#9a9ea4"
+  background: "#14110d"
+  surface: "#1e1a14"
+  surface-raised: "#29231a"
+  border: "#3b3327"
+  border-field: "#7d7360"
+  foreground: "#f4eee2"
+  foreground-muted: "#ab9f8b"
   primary: "#f5b83d"
-  on-primary: "#101214"
+  on-primary: "#1a1204"
   destructive: "#ff7a6e"
 typography:
   display:
@@ -90,7 +90,9 @@ page has a grid of feature cards (what Shorty does, true facts only) and an invi
 account. Log in, Sign up and the dashboard use the same header, card and tokens.
 
 Screen types: the home page and the dashboard *operate* ("What is my short URL?"); the feature
-grid *explains*. Mood: a quiet console. Dark, sharp corners, one warm accent.
+grid *explains*. Mood: a warm, dark console (the Creator picked "warm ink and amber" on 2026-10-24
+after looking at three rendered directions: navy and mint, graphite and blue, warm ink and amber).
+Dark, sharp corners, one warm accent.
 
 ## Colors
 
@@ -103,13 +105,13 @@ In code these are the shadcn tokens in `frontend/src/index.css`: `background` is
 `--primary-foreground`, `destructive` is `--destructive`. Focus uses `--ring` (amber).
 
 - `background` is the page. `surface` is the card. `surface-raised` is hover and subtle fills.
-- `foreground` is text; `foreground-muted` is secondary text (6.4:1 on the card, passes AA).
-- `primary` (amber) is the only accent. It is used for the primary button, the focus ring and
-  text links, and nothing else.
+- `foreground` is text; `foreground-muted` is secondary text (6.7:1 on the card, passes AA).
+- `primary` (amber) is the only accent. It is used for the primary button, the focus ring, text
+  links, the icons of the feature cards and the border of a hovered feature card, and nothing else.
 - `destructive` is for errors, always with a message in words (never color alone), and for the one
   button that confirms a delete (inside the confirmation dialog). A row's Delete button is a quiet
   outline button: red in every row would be louder than the amber button.
-- `border` is for decoration. `border-field` is the edge of an input (3.45:1 on the card; WCAG
+- `border` is for decoration. `border-field` is the edge of an input (3.7:1 on the card; WCAG
   wants 3:1 for the boundary of a control).
 
 ## Typography
@@ -118,7 +120,7 @@ Schibsted Grotesk for text, JetBrains Mono for URLs (a URL is data; mono lets th
 every character). Two big steps. `display` is used once, for the home page heading (56px at most; the CSS
 scales it down on narrow screens with `clamp(2.25rem, 1.25rem + 3vw, 3.5rem)`). `heading`
 (24px) is for the title of a page or of a page section (Dashboard, "What you get with Shorty").
-Card titles and everything else are 14px or 16px.
+The title of a feature card is 18px (semibold). Everything else is 14px or 16px.
 
 ## Layout
 
@@ -129,8 +131,10 @@ one large button).
 
 ## Elevation & Depth
 
-None. Depth comes from `surface` against `background` and a 1px `border`. No shadows, no glows,
-no blur.
+Depth comes from `surface` against `background` and a 1px `border`. The one exception: a feature
+card that is hovered pops out. It rises 8px, grows 3%, takes the `surface-raised` fill, lights its
+border in `primary` and gets one shadow (`--shadow-pop`: 0 18px 40px, black at 50%). With reduced
+motion it keeps the fill, border and shadow and does not move. No other shadows, no glows, no blur.
 
 ## Shapes
 
@@ -148,9 +152,13 @@ One radius: 2px, on every control and the card. No pills, no mixed radii.
 - **Alert**: form-level errors the field cannot hold (rate limit). Icon, short title, how to fix.
 - **Card**: the container for a form or a result. Never nested in another card. Its title is a
   real heading (h1 on Log in and Sign up, h2 elsewhere).
-- **Feature card** (home page): words on top, a small picture of the feature below a divider. The
-  picture is plain text and lines, not boxes. Anything made up is labelled "Example"; no number,
-  customer or claim is invented (`PRODUCT.md`).
+- **Feature card** (home page): an amber icon beside a title, then one sentence. No picture, no
+  example data, no numbers except the approved "10 days". It pops out on hover (see Elevation).
+  The hover belongs to a wrapper that never moves, so a pointer resting on a card's lower edge does
+  not make it flicker. The cards hold no link or button, so there is nothing to focus and they do not take a Tab stop;
+  the pop is a hover effect only (the Creator asked for a simple pop, 2026-10-24). On a touch
+  screen the card shows as it rests. Three cards: "No account needed", "All your short URLs in one
+  place", "Analytics" (the total Click Count only, said that way).
 - **Auth form**: Email and Password fields, one primary button, a link to the other page. The
   password rule (8 to 128 characters) is shown under the field on Sign up before a mistake can
   happen, because sign-up allows 3 requests a minute and a rejected one counts.
@@ -177,15 +185,15 @@ Share, no tabs and no recent-links list on the home page (an Account's links are
 - Show the Expiry as a literal date and time in the Creator's time zone ("2 November 2026 at 16:23"): the link stops working at that moment, so a date alone would mislead.
 
 **Don't**
-- No gradients, gradient text, glows, glass, shadows, pulsing dots, emoji.
+- No gradients, gradient text, glows, glass, pulsing dots, emoji. Shadows only on the hovered feature card.
 - No numbers, limits or example data in marketing copy unless the Creator asked for them (the Creator,
   2026-10-24: "who asked you these numbers?"). A limit may appear in an error message that helps fix a mistake.
-- No static page of cards: cards on the home page respond to hover and keyboard focus (ticket 16).
+- No static page of cards: the feature cards on the home page respond to hover (ticket 16).
 - No second accent color. Amber is never used for decoration or for errors.
 - No raw hex or Tailwind palette classes (`bg-blue-500`) and no arbitrary values (`p-[13px]`).
 - No ALL CAPS eyebrow labels, section numbers, or `→` on every link.
-- No card inside a card (also not a boxed sample inside a feature card), no icon tile above a heading,
-  no fade-in on every section.
+- No card inside a card, no icon tile above a heading (the icon sits beside the title, without a
+  tile), no fade-in on every section, no animation beyond the card pop.
 - No QR code, Share button, tabs or plan upsell (TinyURL has them; this app does not).
 
 ## References

@@ -66,6 +66,11 @@ below is mine to do and prove. No step may be skipped because "the tests pass".
   settle first); a refresh refused in the middle of use must sign the page out, not only clear the token; a request sent
   without a token is never retried; sign-up and login limits (3 and 5 a minute) are used by rejected requests too; a
   background delete (202) must not bring the row back; every "nothing happens" path needs a visible message.
+- Landing page (ticket 16): a hovered card rises 8px, grows 3%, lights its border and gets the shadow, and
+  with reduced motion it lights its border and does not move (read `translate` and `scale`, Tailwind 4 does
+  not set `transform`); no digit in the card texts except "10 days", no demo data; `#features` stays the target
+  of the header link; the page and card colours are checked as exact `rgb()` values; no horizontal scroll at
+  1280, 1440 and 1920.
 - Shorten page (ticket 11): every API error shape (422 types, 429 with and without `Retry-After`, network
   failure, 5xx) maps to a friendly message; the Expiry time at midnight and in the Creator's time zone;
   the dev proxy matches exactly 7-character codes (6 and 8 stay with the app); a layout that collapses

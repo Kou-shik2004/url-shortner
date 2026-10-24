@@ -30,7 +30,7 @@ URLs need no account but expire after 10 days; Account short URLs never expire.
 
 - Paste a Destination URL (http or https, at most 2048 characters), get a Short Link with a
   7-character Short Code, a Visit button, a Copy button and, for anonymous links, the Expiry.
-- The home page also explains what Shorty does (a grid of feature cards, true facts only) and
+- The home page also explains what Shorty does (three feature cards that pop out on hover, true facts only) and
   invites visitors to make an account.
 - Sign up, Log in and Log out with an email and a password. A signed-in Account sees a dashboard
   with all its Short Links (Short URL, Long URL, day created, Click Count), can make new ones
@@ -46,8 +46,9 @@ URLs need no account but expire after 10 days; Account short URLs never expire.
 
 ## Brand Commitments
 
-The Creator picked the dark "Night console" direction (graphite page, amber accent, 2px corners)
-and the tinyurl.com layout and flow as the structural reference. Visual details live in
+The Creator picked the dark "warm ink and amber" direction (warm near-black page, amber accent, 2px
+corners) on 2026-10-24, after looking at three rendered options, and the tinyurl.com layout and flow
+as the structural reference. Visual details live in
 `DESIGN.md`.
 
 ## Evidence on Hand

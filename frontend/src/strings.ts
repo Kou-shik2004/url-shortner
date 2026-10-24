@@ -100,40 +100,17 @@ export const strings = {
   },
   features: {
     title: "What you get with Shorty",
-    example: "Example",
-    shortUrl: {
-      title: "A short URL for any long one",
-      body: "Every short URL is a 7-character code. Paste a URL of up to 2048 characters and get one back.",
-      longCaption: "Long URL",
-      shortCaption: "Short URL",
-      sampleLong: "https://en.wikipedia.org/wiki/Hedy_Lamarr",
-      sampleCode: "jlcYVYa",
-    },
     anonymous: {
       title: "No account needed",
       body: "A short URL you make without signing in works for 10 days.",
-      timelineLabel:
-        "A short URL made without an account works on days 1 to 10 and then expires.",
-      first: "Day 1",
-      last: "Expires",
     },
     account: {
-      title: "Keep short URLs as long as you like",
+      title: "All your short URLs in one place",
       body: "With an account your short URLs never expire. See all of them in one list and delete the ones you no longer want.",
-      badge: "Never expires",
     },
-    clicks: {
-      title: "Know how often a short URL is opened",
-      body: "Every short URL counts its clicks. With an account you see the total for each one.",
-      unit: "clicks",
-      sampleCode: "jlcYVYa",
-      sampleCount: "128",
-    },
-    fast: {
-      title: "Opens straight away",
-      body: "Opening a short URL sends the visitor on to the long URL right away.",
-      visit: "Someone opens the short URL",
-      redirect: "Sent on to the long URL",
+    analytics: {
+      title: "Analytics",
+      body: "See how many times each short URL has been opened.",
     },
   },
   account: {

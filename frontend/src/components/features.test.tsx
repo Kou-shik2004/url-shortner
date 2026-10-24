@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { Features } from "./features"
@@ -10,7 +10,7 @@ describe("Features", () => {
     expect(container.querySelector("section#features")).not.toBeNull()
   })
 
-  it("has a heading for the section and one for each of the five cards", () => {
+  it("has a heading for the section and one for each of the three cards, in order", () => {
     render(<Features />)
 
     expect(
@@ -23,49 +23,43 @@ describe("Features", () => {
       .getAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent)
     expect(cards).toEqual([
-      "A short URL for any long one",
       "No account needed",
-      "Keep short URLs as long as you like",
-      "Know how often a short URL is opened",
-      "Opens straight away",
+      "All your short URLs in one place",
+      "Analytics",
     ])
   })
 
-  it("only states facts of the spec: 7-character code, 2048 characters, 10 days", () => {
+  it("says what each card says, word for word", () => {
     render(<Features />)
 
-    expect(
-      screen.getByText(
-        "Every short URL is a 7-character code. Paste a URL of up to 2048 characters and get one back."
-      )
-    ).toBeInTheDocument()
     expect(
       screen.getByText(
         "A short URL you make without signing in works for 10 days."
       )
     ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "With an account your short URLs never expire. See all of them in one list and delete the ones you no longer want."
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("See how many times each short URL has been opened.")
+    ).toBeInTheDocument()
   })
 
-  it("labels every made-up sample as an example, so none is read as real", () => {
-    render(<Features />)
+  it("has no number except the 10 days the Creator approved, and no made-up sample", () => {
+    const { container } = render(<Features />)
 
-    for (const title of [
-      "A short URL for any long one",
-      "Know how often a short URL is opened",
-    ]) {
-      const card = screen
-        .getByRole("heading", { name: title })
-        .closest("article")!
-      expect(within(card).getByText("Example")).toBeInTheDocument()
-    }
+    const text = container.textContent ?? ""
+    expect(text.replace("10 days", "")).not.toMatch(/\d/)
+    expect(text).not.toMatch(/example/i)
   })
 
-  it("describes the 10-day timeline for a screen reader with 10 days drawn", () => {
-    render(<Features />)
+  it("holds no link or button, so no card takes a Tab stop (the pop is a hover effect only)", () => {
+    const { container } = render(<Features />)
 
-    const timeline = screen.getByRole("img", {
-      name: "A short URL made without an account works on days 1 to 10 and then expires.",
-    })
-    expect(timeline.querySelectorAll("[data-day]")).toHaveLength(10)
+    expect(
+      container.querySelectorAll("a, button, input, [tabindex]")
+    ).toHaveLength(0)
   })
 })

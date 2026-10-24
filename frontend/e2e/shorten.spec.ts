@@ -94,12 +94,12 @@ test.describe("a Creator shortens a URL", () => {
       "href",
       shortUrl
     )
-    // Visit URL and Copy are the same kind of control: both show the field-edge grey (#697078).
+    // Visit URL and Copy are the same kind of control: both show the field-edge colour (#7d7360, DESIGN.md `border-field`).
     for (const control of [
       page.getByRole("link", { name: "Visit URL" }),
       page.getByRole("button", { name: "Copy", exact: true }),
     ]) {
-      await expect(control).toHaveCSS("border-top-color", "rgb(105, 112, 120)")
+      await expect(control).toHaveCSS("border-top-color", "rgb(125, 115, 96)")
     }
     // The cursor moved to the Short URL when the result appeared.
     await expect(short).toBeFocused()

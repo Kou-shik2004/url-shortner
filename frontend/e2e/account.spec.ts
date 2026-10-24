@@ -417,19 +417,28 @@ test.describe("staying signed in", () => {
 })
 
 test.describe("the landing page", () => {
+  const FEATURES_TITLE = "What you get with Shorty"
+  const card = (page: Page, title: string) =>
+    page.locator("article").filter({
+      has: page.getByRole("heading", { level: 3, name: title }),
+    })
+  const style = (page: Page, title: string, property: string) =>
+    card(page, title).evaluate(
+      (element, name) => getComputedStyle(element).getPropertyValue(name),
+      property
+    )
+
   test("the sections are there and the Features link goes to them", async ({
     page,
   }) => {
     await page.goto("/")
     await expect(
-      page.getByRole("heading", { level: 2, name: "What you get with Shorty" })
+      page.getByRole("heading", { level: 2, name: FEATURES_TITLE })
     ).toBeVisible()
     for (const title of [
-      "A short URL for any long one",
       "No account needed",
-      "Keep short URLs as long as you like",
-      "Know how often a short URL is opened",
-      "Opens straight away",
+      "All your short URLs in one place",
+      "Analytics",
     ]) {
       await expect(
         page.getByRole("heading", { level: 3, name: title })
@@ -443,8 +452,113 @@ test.describe("the landing page", () => {
 
     await expect(page).toHaveURL(/#features$/)
     await expect(
-      page.getByRole("heading", { level: 2, name: "What you get with Shorty" })
+      page.getByRole("heading", { level: 2, name: FEATURES_TITLE })
     ).toBeInViewport()
+  })
+
+  test("the page and the cards use the warm ink colours of the design", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await expect(card(page, "Analytics")).toBeVisible()
+
+    // #14110d and #1e1a14 (DESIGN.md), as the browser reports them.
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    ).toBe("rgb(20, 17, 13)")
+    expect(await style(page, "Analytics", "background-color")).toBe(
+      "rgb(30, 26, 20)"
+    )
+  })
+
+  test("a card pops out under the mouse: it rises, grows and lights its border", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    const title = "All your short URLs in one place"
+    await expect(card(page, title)).toBeVisible()
+    expect(await style(page, title, "translate")).toBe("none")
+    expect(await style(page, title, "scale")).toBe("none")
+
+    await card(page, title).hover()
+
+    // The transition takes 200 ms, so wait for the end state instead of sleeping.
+    await expect
+      .poll(() => style(page, title, "border-top-color"))
+      .toBe("rgb(245, 184, 61)")
+    // 8 px higher and 3% larger (Tailwind sets the `translate` and `scale` properties, not `transform`).
+    await expect.poll(() => style(page, title, "translate")).toBe("0px -8px")
+    expect(await style(page, title, "scale")).toBe("1.03")
+    // #29231a, the raised surface, and the shadow of DESIGN.md (Elevation).
+    expect(await style(page, title, "background-color")).toBe("rgb(41, 35, 26)")
+    expect(await style(page, title, "box-shadow")).toContain(
+      "rgba(0, 0, 0, 0.5) 0px 18px 40px 0px"
+    )
+    // The card next to it stays where it was.
+    expect(await style(page, "Analytics", "translate")).toBe("none")
+    expect(await style(page, "Analytics", "scale")).toBe("none")
+    expect(await style(page, "Analytics", "border-top-color")).not.toBe(
+      "rgb(245, 184, 61)"
+    )
+  })
+
+  test("a popped card stays popped while the pointer rests on the lower edge it started on", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    const title = "All your short URLs in one place"
+    const resting = (await card(page, title).boundingBox())!
+
+    // The card rises and grows, so its own bottom edge moves up. The pointer sits 2 px above the
+    // bottom edge the card had at rest: it must not fall off the card and start a flicker.
+    await page.mouse.move(resting.x + resting.width / 2, resting.y + 40)
+    await expect.poll(() => style(page, title, "translate")).toBe("0px -8px")
+    await page.mouse.move(
+      resting.x + resting.width / 2,
+      resting.y + resting.height - 2
+    )
+    for (let sample = 0; sample < 6; sample++) {
+      await page.waitForTimeout(150)
+      expect(await style(page, title, "translate")).toBe("0px -8px")
+    }
+  })
+
+  test("a touch screen has no hover, so a tapped card does not pop", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 },
+    })
+    const page = await context.newPage()
+    await page.goto("/")
+    const title = "No account needed"
+    await expect(card(page, title)).toBeVisible()
+
+    await card(page, title).tap()
+    await page.waitForTimeout(400)
+
+    expect(await style(page, title, "translate")).toBe("none")
+    expect(await style(page, title, "scale")).toBe("none")
+    await context.close()
+  })
+
+  test("with reduced motion a hovered card lights its border and does not move", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto("/")
+    const title = "No account needed"
+    await expect(card(page, title)).toBeVisible()
+
+    await card(page, title).hover()
+
+    await expect
+      .poll(() => style(page, title, "border-top-color"))
+      .toBe("rgb(245, 184, 61)")
+    expect(await style(page, title, "translate")).toBe("none")
+    expect(await style(page, title, "scale")).toBe("none")
   })
 
   test("the call to action leads to Sign up", async ({ page }) => {
@@ -458,15 +572,12 @@ test.describe("the landing page", () => {
     await expect(page).toHaveURL("/signup")
   })
 
-  for (const width of [1280, 1920]) {
+  for (const width of [390, 768, 1024, 1280, 1440, 1920]) {
     test(`no horizontal scrolling at ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.goto("/")
       await expect(
-        page.getByRole("heading", {
-          level: 2,
-          name: "What you get with Shorty",
-        })
+        page.getByRole("heading", { level: 2, name: FEATURES_TITLE })
       ).toBeVisible()
 
       expect(

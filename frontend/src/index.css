@@ -53,30 +53,33 @@
   --radius-2xl: var(--radius);
   --radius-3xl: var(--radius);
   --radius-4xl: var(--radius);
+
+  /* The shadow of a feature card that pops out on hover (DESIGN.md, Elevation). */
+  --shadow-pop: 0 18px 40px rgb(0 0 0 / 0.5);
 }
 
 :root {
   --radius: 2px;
 
   /* Neutrals. */
-  --background: #101214;
-  --foreground: #ecebe6;
-  --card: #181b1e;
-  --card-foreground: #ecebe6;
-  --popover: #181b1e;
-  --popover-foreground: #ecebe6;
-  --secondary: #1f2327;
-  --secondary-foreground: #ecebe6;
-  --muted: #1f2327;
-  --muted-foreground: #9a9ea4;
-  --accent: #1f2327;
-  --accent-foreground: #ecebe6;
-  --border: #2a2e33;
-  --input: #697078; /* 3.45:1 on --card; WCAG wants 3:1 for the edge of a field */
+  --background: #14110d;
+  --foreground: #f4eee2;
+  --card: #1e1a14;
+  --card-foreground: #f4eee2;
+  --popover: #1e1a14;
+  --popover-foreground: #f4eee2;
+  --secondary: #29231a;
+  --secondary-foreground: #f4eee2;
+  --muted: #29231a;
+  --muted-foreground: #ab9f8b;
+  --accent: #29231a;
+  --accent-foreground: #f4eee2;
+  --border: #3b3327;
+  --input: #7d7360; /* 3.7:1 on --card; WCAG wants 3:1 for the edge of a field */
 
-  /* The one accent: amber. Only the primary button, the focus ring and links use it. */
+  /* The one accent: amber. The primary button, the focus ring, links, the icons of the feature cards and the border of a hovered card use it. */
   --primary: #f5b83d;
-  --primary-foreground: #101214;
+  --primary-foreground: #1a1204;
   --ring: #f5b83d;
 
   /* Errors. */
