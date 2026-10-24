@@ -10,7 +10,8 @@
 #   3. adds you to the `docker` group (so `docker` works without sudo after you log in again)
 #   4. pulls the k6 image the load tests run in (k6 itself is not installed on the machine)
 #   5. asks the power-profiles service for "performance" if it exists
-#   6. installs the Claude Code setup (docs/claude-setup/install-claude-setup.sh)
+#   6. copies .env.example to .env when there is no .env (docker compose reads it; the example's values work as they are)
+#   7. installs the Claude Code setup (docs/claude-setup/install-claude-setup.sh)
 # It does not install Claude Code itself: do that first (https://docs.claude.com/en/docs/claude-code).
 set -eu
 [ "$(id -u)" -ne 0 ] || { echo "run it as your normal user, not root; it uses sudo where it needs to"; exit 1; }
@@ -61,6 +62,8 @@ if command -v powerprofilesctl >/dev/null; then
 else
   echo "no powerprofilesctl: set the laptop to its performance mode by hand (plugged in) before a run"
 fi
+
+[ -f .env ] || cp .env.example .env
 
 bash docs/claude-setup/install-claude-setup.sh
 

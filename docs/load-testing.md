@@ -74,7 +74,8 @@ fail; no dropped iterations. (The Creator confirmed these.)
 1. Claude Code is already installed. Clone: `git clone git@github.com:Kou-shik2004/url-shortner.git && cd url-shortner`.
 2. `bash scripts/setup-ubuntu.sh` (asks for sudo once). It installs git, curl, python3, bc, **Docker Engine + Compose plugin from
    Docker's apt repository** (Compose 2.24+ is needed for the `!reset` / `!override` tags; Ubuntu's `docker.io` is too old),
-   adds the user to the `docker` group, pulls the k6 image, sets the performance power profile, and installs the Claude setup.
+   adds the user to the `docker` group, pulls the k6 image, sets the performance power profile, copies `.env.example` to `.env`
+   (docker compose needs it; `.env` is not in git), and installs the Claude setup.
 3. Log out and in (or `newgrp docker`). Check: `docker compose version` (2.24 or newer) and `docker run --rm hello-world`.
 4. Start Claude Code in the repo and say "Continue the load testing". Write the printed CPU model, thread count and RAM into the
    Results section below.
