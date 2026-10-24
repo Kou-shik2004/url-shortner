@@ -44,3 +44,4 @@ playwright/.cache/
 
 # Brainstorming visual companion mockups
 .superpowers/
+load/results/

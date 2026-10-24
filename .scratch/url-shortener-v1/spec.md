@@ -233,6 +233,26 @@ All JSON endpoints are under `/api/v1` (a breaking change ships as `/api/v2`). T
 - Vercel rewrites forward `/api/*` to Render, and `/:short_code` to `/api/v1/urls/:short_code` on Render.
 - The public base URL used in `short_url` is configuration (`LINKS_PUBLIC_BASE_URL`). In production it is the Vercel domain. In local development it is the backend redirect route, `http://localhost:8000/api/v1/urls`, so a copied Short Link works without a proxy.
 
+### Load targets (non-functional requirements)
+
+Stated by the Creator on 2026-10-24: the design should be able to reach **100 million daily active users, 1 billion reads
+(redirects) a day, and 1 to 5 billion Short Links stored in total.** A single deployed instance cannot reach this; the
+requirement is that the design shows *how* it would, with measured numbers (`docs/load-testing.md`).
+
+Derived numbers (the assumptions are mine, with their reasons; change them if they are wrong):
+
+| Quantity | Value | Reason |
+|---|---|---|
+| Average redirects per second | about 11,600 | 1,000,000,000 reads / 86,400 s |
+| Peak redirects per second | about 35,000 | 3 times the average: traffic is not flat over a day (common rule of thumb, not measured) |
+| Reads per user per day | 10 | 1 billion reads / 100 million daily users |
+| New Short Links per second | about 120 average, 350 peak | 100 reads for every write (a Short Link is created once and opened many times) |
+| Short Code space | 62^7, about 3.5 trillion | 5 billion links fill 0.14% of it, so a new code collides about once in 700 tries and the collision retry (ticket 02) handles it |
+| Storage for 5 billion links | about 2.5 TB | about 500 bytes a row (code, URL up to 2048 characters on average much shorter, dates, counts, index) |
+
+Latency a Visitor should feel at the server: 99 of 100 redirects under 100 ms, 95 of 100 under 50 ms; creating a Short Link: 99
+of 100 under 300 ms. Under 0.1% of requests may fail. Method, tools and results: `docs/load-testing.md`.
+
 ### Build order
 1. Backend, verified through Swagger.
 2. React dashboard.

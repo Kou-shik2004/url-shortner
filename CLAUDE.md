@@ -29,6 +29,7 @@ Each file has one job. They are written not to overlap; if two ever seem to clas
 
 - Spec: `.scratch/url-shortener-v1/spec.md`. Tickets: `.scratch/url-shortener-v1/issues/`.
 - Folder layout, libraries, quality gates, dev workflow: `docs/project-structure.md`.
+- Load testing (ticket 18): `docs/load-testing.md`. When asked to "continue the load testing", read it first: it holds the state, the Ubuntu machine setup, the runs in order and what to commit. The Claude settings, rules and memory that travel between machines are in `docs/claude-setup/`.
 - Frontend design (slop tells, process, tools, wiring): `docs/frontend-design.md`. Read it before any frontend ticket.
 - Domain glossary: `CONTEXT.md`. Use its terms in code, tests and tickets; never say "user" (it is Creator, Account or Visitor).
 - Decisions: `docs/adr/`.
