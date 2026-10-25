@@ -27,6 +27,22 @@ services:
     # Schedule state file in /tmp so it is not written into the bind-mounted backend/ folder.
     command: celery -A app.core.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
 
+  frontend:
+    image: node:24
+    working_dir: /app
+    # --host 0.0.0.0: Vite listens only on localhost inside the container by default, so the host could not reach it.
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      # node_modules stays in a volume: the host's copy holds macOS builds of esbuild and rollup that cannot run in Linux.
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      - api
+
   postgres:
     image: postgres:17
     environment:
@@ -73,3 +89,4 @@ services:
 
 volumes:
   postgres-data:
+  frontend-node-modules:

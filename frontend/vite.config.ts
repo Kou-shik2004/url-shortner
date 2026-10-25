@@ -4,7 +4,8 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vitest/config"
 
-const API = "http://localhost:8000"
+// Inside Docker Compose the API is at http://api:8000, not localhost, so the frontend service sets this.
+const API = process.env.API_PROXY_TARGET ?? "http://localhost:8000"
 
 // https://vite.dev/config/
 export default defineConfig({
