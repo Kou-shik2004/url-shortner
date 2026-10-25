@@ -9,7 +9,7 @@
 ![Celery](https://img.shields.io/badge/Celery-37814A?logo=celery&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Live site: [url-shortner-sand-nine.vercel.app](https://url-shortner-sand-nine.vercel.app)**
+**Live site: [shorty-xyz.vercel.app](https://shorty-xyz.vercel.app)**
 
 <!-- DEMO VIDEO: drag the .mp4 into GitHub's editor here and GitHub makes the link. Then delete this comment. -->
 <!-- *Caption: say what to watch for, in one sentence.* -->
@@ -81,7 +81,7 @@ works and why each choice was made.
 
 ## Try it
 
-Open the [live site](https://url-shortner-sand-nine.vercel.app).
+Open the [live site](https://shorty-xyz.vercel.app).
 
 - Paste a URL and press the shorten button. You get a Short URL, a Visit button and a Copy button. Without an Account the
   Short Link shows its Expiry.
