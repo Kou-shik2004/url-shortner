@@ -34,3 +34,5 @@ IPV6_PREFIX_LENGTH = 64
 
 class ErrorCode(StrEnum):
     TOO_MANY_REQUESTS = "Too many requests"
+    # A request that did not come through the proxy (dependencies/origin.py).
+    FORBIDDEN = "Forbidden"

@@ -81,8 +81,11 @@ a value from the one before.
    (needs `curl` and `python3`; `ORIGIN_URL` also checks Swagger and the rate limit on the Render address itself).
    Then open the Vercel address in a browser, sign up, reload (you stay signed in), and open a Short Link.
 
-- Keep `FORWARDED_ALLOW_IPS` unset on Render. The API trusts `X-Forwarded-For` only on a request that carries the secret;
-  a request sent straight to the Render address with a made-up header is not counted by that header (the smoke script checks it).
+- Keep `FORWARDED_ALLOW_IPS` unset on Render. The API trusts `X-Forwarded-For` only on a request that carries the secret.
+- **Origin lock:** with `RATELIMIT_PROXY_SECRET` set, the API answers 403 to every request that does not carry the secret,
+  except `/api/v1/health` (Render's own probe has no secret). So only Vercel can use the API. This matters because requests sent
+  straight to the Render address arrive from many different front-door addresses there, so the per-IP limits never fill up
+  (seen live: 70 direct requests were never refused). The smoke script checks the 403.
 - Logs: the Render log shows the API, the worker and beat in one stream. The click flush runs every minute, the cleanup
   daily at 00:00 UTC.
 - If the service is marked unhealthy with 429s in its log, Render's health probe is faster than the 60 requests a minute that

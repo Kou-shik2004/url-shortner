@@ -5,12 +5,13 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, status
+from fastapi import Depends, FastAPI, status
 
 from app.constants.common import API_PREFIX, SHOW_DOCS_IN
 from app.core.config import settings
 from app.core.database import engine
 from app.core.redis import cache_redis_client, redis_client
+from app.dependencies.origin import require_origin_secret
 from app.routers.auth import router as auth_router
 from app.routers.health import router as health_router
 from app.routers.links import router as links_router
@@ -41,9 +42,20 @@ def create_app() -> FastAPI:
             "description": "Too many requests; `Retry-After` says in seconds when to try again",
         }
     }
-    app.include_router(auth_router, prefix=API_PREFIX, responses=rate_limited)
+    # With RATELIMIT_PROXY_SECRET set, every route but health needs it (ADR 0004): a request sent
+    # straight to the host skips the per-IP limits. Health stays open for the host's own probe.
+    # A router's dependencies run before its routes', so a refused request is never counted.
+    locked: dict[int | str, dict[str, Any]] = {
+        **rate_limited,
+        status.HTTP_403_FORBIDDEN: {
+            "model": ErrorResponse,
+            "description": "The request did not come through the proxy (no or wrong secret)",
+        },
+    }
+    origin_lock = [Depends(require_origin_secret)]
+    app.include_router(auth_router, prefix=API_PREFIX, responses=locked, dependencies=origin_lock)
     app.include_router(health_router, prefix=API_PREFIX, responses=rate_limited)
-    app.include_router(links_router, prefix=API_PREFIX, responses=rate_limited)
+    app.include_router(links_router, prefix=API_PREFIX, responses=locked, dependencies=origin_lock)
     return app
 
 

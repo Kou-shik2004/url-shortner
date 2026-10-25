@@ -6,8 +6,8 @@
 # sign-ups a minute that one IP may make, so wait a minute before running it twice.
 # Set DOCS_HIDDEN=1 to also check that Swagger is off (production); the dev stack shows it.
 # Set ORIGIN_URL to the backend's own address to also check it straight (Swagger 404 with
-# DOCS_HIDDEN=1, and a made-up X-Forwarded-For does not escape the rate limit). That check sends
-# 70 requests, so it uses up the 60 a minute of this one IP for that minute.
+# DOCS_HIDDEN=1, and a request without the proxy secret is refused with 403: the origin lock,
+# ADR 0004). The dev stack has no secret, so do not set ORIGIN_URL there.
 # Every short_url must start with the site address; the dev stack's short_url points at the API,
 # so run it there with SHORT_URL_PREFIX=http://localhost:8000/api/v1/urls
 set -u
@@ -83,15 +83,14 @@ if [ -n "${ORIGIN_URL:-}" ]; then
     check "backend /docs is hidden" 404 "$(status "$ORIGIN_URL/docs")"
     check "backend /openapi.json is hidden" 404 "$(status "$ORIGIN_URL/openapi.json")"
   fi
-  # A made-up X-Forwarded-For (no secret) must not give a fresh counter: the 61st request in a
-  # minute from this one address is refused however the header changes. 70 is above the default
-  # limit of 60 (RATELIMIT_DEFAULT); if that setting is raised past 70, raise this number too.
-  refused=0
-  for i in $(seq 1 70); do
-    [ "$(status -H "X-Forwarded-For: 203.0.113.$i" "$ORIGIN_URL/api/v1/health")" = 429 ] && refused=1
-  done
-  if [ "$refused" = 1 ]; then echo "ok    a made-up X-Forwarded-For does not escape the rate limit"
-  else echo "FAIL  70 requests with 70 made-up X-Forwarded-For values were never refused"; failed=1; fi
+  # Straight to the backend, without the secret that Vercel adds: refused. Without this lock a
+  # request sent to the Render address skips the per-IP limits (its connecting address varies).
+  # A made-up X-Forwarded-For does not help: it counts only with the secret.
+  direct="$(status -X POST -H "Content-Type: application/json" -H "X-Forwarded-For: 203.0.113.9" \
+    -d '{"url": "https://example.com/direct"}' "$ORIGIN_URL/api/v1/urls")"
+  check "straight to the backend without the secret is refused" 403 "$direct"
+  # The host's own health probe carries no secret, so health stays open.
+  check "backend health stays open for the host's probe" 200 "$(status "$ORIGIN_URL/api/v1/health")"
 fi
 
 [ "$failed" = 0 ] && echo "All checks passed." || { echo "Some checks failed."; exit 1; }

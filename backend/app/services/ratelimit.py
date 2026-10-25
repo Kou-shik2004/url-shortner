@@ -46,7 +46,7 @@ def _network_of(host: str) -> str:
     return str(address)
 
 
-def _from_trusted_proxy(request: Request) -> bool:
+def from_trusted_proxy(request: Request) -> bool:
     secret = settings.PROXY_SECRET
     # Empty counts as unset: a blank RATELIMIT_PROXY_SECRET= in an env file would otherwise equal
     # the "" of a request that sends no secret header, and every request would be trusted.
@@ -62,7 +62,7 @@ def client_ip(request: Request) -> str:
     """The Visitor's IP. X-Forwarded-For is a header anyone can send, so it counts only on a
     request that carries the proxy secret (ADR 0004); otherwise it is the address that connected."""
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded is not None and _from_trusted_proxy(request):
+    if forwarded is not None and from_trusted_proxy(request):
         return _network_of(forwarded.split(",")[0].strip())
     # None only for a socket without an address (ASGI allows it; Uvicorn on TCP never does): such
     # requests share one counter rather than crash.
