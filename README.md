@@ -66,7 +66,7 @@ a value from the one before.
 3. **Aiven.** Create a **Valkey** service on the **Free** plan. When it runs, copy the **Service URI** (it starts with
    `rediss://`). In the service's advanced settings, set `valkey_maxmemory_policy` to `noeviction`: this Redis holds data that
    exists nowhere else, so it must fail loudly when full and never drop a key (ADR 0005).
-4. **Upstash.** Create a Redis database on the free plan and copy its `rediss://` address (the Redis protocol address, not the REST one).
+4. **Upstash.** Create a Redis database on the free plan and copy its `rediss://` address (the Redis protocol address, not the REST one). Upstash shows it inside a `redis-cli --tls -u redis://...` line: copy only the URL, and write it with `rediss://` (two `s`).
 5. **Vercel, first deploy.** New Project, import this repository, set **Root Directory** to `frontend` (Vite is detected).
    Deploy. Note the address, `https://<project>.vercel.app`. The site shows, but `/api` does not work yet.
 6. **Render.** New, Blueprint, pick this repository (it reads `render.yaml`). It asks for five values:
