@@ -2,7 +2,7 @@
 name = "url-shortener"
 version = "0.1.0"
 requires-python = ">=3.13"
-# Minimum versions come from .claude/rules/fastapi.md (Versions); uv.lock pins the exact ones.
+# Minimum versions come from the FastAPI standard the project follows; uv.lock pins the exact ones.
 dependencies = [
     "alembic>=1.13",
     "asyncpg",

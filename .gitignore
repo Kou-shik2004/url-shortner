@@ -45,3 +45,22 @@ playwright/.cache/
 # Brainstorming visual companion mockups
 .superpowers/
 load/results/
+
+# Personal Claude Code setup: stays on disk, never public
+.claude/
+CLAUDE.md
+skills-lock.json
+docs/claude-setup/
+docs/agents/
+docs/current_idea.md
+.impeccable/
+
+# Local-only: project docs, tickets, load tooling and design notes
+.scratch/
+/docs/
+/load/
+CONTEXT.md
+DESIGN.md
+PRODUCT.md
+docker-compose.load.yml
+scripts/setup-ubuntu.sh
