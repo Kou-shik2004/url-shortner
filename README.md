@@ -33,46 +33,15 @@
 ## Project layout
 
 ```text
-url-shortner/
-├── backend/                     FastAPI app, Celery tasks, migrations, tests
-│   ├── Dockerfile               One image for the api, worker and beat services
-│   ├── pyproject.toml           Dependencies, installed with uv (uv.lock pins them)
-│   ├── alembic.ini
-│   ├── alembic/versions/        Async database migrations, one file per change
-│   ├── scripts/start.sh         Production start: migrate, then API + worker + beat
-│   ├── tests/                   pytest, against real Postgres and Redis
-│   └── app/
-│       ├── main.py              Creates the app and registers the routers
-│       ├── routers/             HTTP routes: auth, links, health
-│       ├── services/            Business logic: links, clicks, cache, short_code, auth, ratelimit
-│       ├── models/              SQLAlchemy tables: account, link
-│       ├── schemas/             Pydantic request and response shapes
-│       ├── dependencies/        Route checks: current Account, owned link, rate limit, origin lock
-│       ├── tasks/               Celery jobs: Click flush, delete a link, clean up expired links
-│       ├── core/                Settings, database, Redis clients, security, Celery app
-│       ├── constants/           Limits, lifetimes, error messages
-│       └── exceptions/          HTTP errors the routes raise
-├── frontend/                    React app
-│   ├── src/
-│   │   ├── routes/              Pages: /, /login, /signup, /dashboard
-│   │   ├── components/          Page parts, and ui/ for the shadcn components
-│   │   ├── auth/                Sign-in state, token in memory, refresh
-│   │   ├── lib/                 Small helpers: error messages, copy, formatting
-│   │   ├── client/              API client generated from the OpenAPI schema
-│   │   └── strings.ts           Every piece of text the page shows
-│   ├── e2e/                     Playwright tests, run in a real browser
-│   ├── vite.config.ts           Dev server and the proxy to the API
-│   └── vercel.json              Routes that send /api/* and Short Links to the API
-├── docker-compose.yml           The local stack: frontend, api, worker, beat, postgres, two Redis
-├── docker/postgres/             init-test-db.sql, which Compose mounts into Postgres
-├── render.yaml                  Render Blueprint: the API container
-├── scripts/smoke.sh             Checks a running site through its public address
-├── .github/
-│   ├── workflows/               Backend CI, frontend CI, keep-alive
-│   └── assets/diagrams/         The diagrams in this README and DESIGN.md
-├── .env.example                 Settings that work with docker-compose.yml
-├── DESIGN.md                    How the system works and why
-└── LICENSE
+backend/             FastAPI API, Celery tasks, database migrations, tests, Dockerfile
+frontend/            React app and its Playwright tests
+docker/              Postgres setup script that Compose uses
+scripts/             smoke.sh, a check of a running site
+.github/             CI workflows and the diagrams
+docker-compose.yml   The local stack
+render.yaml          Render Blueprint for the API container
+.env.example         Settings that work with docker-compose.yml
+DESIGN.md            How the system works and why
 ```
 
 Where the Docker files are:
@@ -118,6 +87,14 @@ Open the [live site](https://url-shortner-sand-nine.vercel.app).
   Short Link shows its Expiry.
 - Sign up with an email and a password. The dashboard lists your Short Links with their Click Counts, lets you make
   Short Links that never expire, and deletes them after a confirmation.
+
+To look around without signing up, log in with the demo Account:
+
+| Email | Password |
+|---|---|
+| `demo@example.com` | `try-shorty-demo` |
+
+Everyone who uses the demo Account sees the same Short Links, so do not put anything private in it.
 
 The first request after a quiet time can take about a minute, because the API container goes to sleep when nobody uses it.
 
@@ -298,19 +275,11 @@ The live site runs on five services, and a sixth keeps the API awake.
 | Service | What runs there | Why there |
 |---|---|---|
 | Vercel | The React app, and the routes that send `/api/*` and every Short Link to the API | The browser sees one address, so the refresh cookie stays first-party. Vercel adds a secret header, so the API knows a request came through it |
-| Render | One container with the API, the Celery worker and Celery beat, started by `backend/scripts/start.sh` | These need processes that stay running. See below |
+| Render | One container with the API, the Celery worker and Celery beat, started by `backend/scripts/start.sh` | These need processes that stay running, which a Vercel function is not |
 | Neon | Postgres | The data lives outside the API container, so restarting or replacing the container never touches it |
 | Aiven (Valkey) | The general Redis | It saves its data to disk and runs with `noeviction`, because it holds data that exists nowhere else |
 | Upstash | The cache Redis | It only holds copies of Short Links. If it is lost, the API reads Postgres |
 | GitHub Actions | `keepalive.yml` calls `/api/v1/health` every 10 minutes | The API container sleeps after 15 minutes without a request, and this keeps the first Visitor from waiting about a minute |
-
-### Why not everything on Vercel
-
-Vercel runs code as time-limited functions, not as a process that stays running. Its
-[Celery guide](https://vercel.com/docs/frameworks/backend/celery) says tasks run in queue-triggered functions instead of a
-persistent worker, and that `celery beat` needs a long-running process, so periodic jobs become Vercel Cron Jobs. Moving
-everything there would mean rewriting the Click flush and the cleanup around that model. Render builds the same Dockerfile
-as the local stack, so the code does not change. Vercel keeps the page and the routes.
 
 [DESIGN.md](DESIGN.md) explains the decisions behind this layout.
 
