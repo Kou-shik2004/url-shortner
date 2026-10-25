@@ -4,7 +4,7 @@
 @import "@fontsource-variable/schibsted-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* The app is dark only (DESIGN.md). index.html sets class="dark" so the components' dark styles apply. */
+/* The app is dark only. index.html sets class="dark" so the components' dark styles apply. */
 @custom-variant dark (&:is(.dark *));
 
 /* Lets the component index page (src/routes/dev) pin states with data-preview="hover focus active". */
@@ -45,7 +45,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* One radius for every component (DESIGN.md): 2px. */
+  /* One radius for every component: 2px. */
   --radius-sm: var(--radius);
   --radius-md: var(--radius);
   --radius-lg: var(--radius);
@@ -54,7 +54,7 @@
   --radius-3xl: var(--radius);
   --radius-4xl: var(--radius);
 
-  /* The shadow of a feature card that pops out on hover (DESIGN.md, Elevation). */
+  /* The shadow of a feature card that pops out on hover. */
   --shadow-pop: 0 18px 40px rgb(0 0 0 / 0.5);
 }
 

@@ -1,4 +1,4 @@
-// Every piece of text the Creator reads. Wording rules: DESIGN.md ("URL", "Long URL", "Short URL").
+// Every piece of text the Creator reads. Wording rules: "URL", "Long URL", "Short URL".
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`

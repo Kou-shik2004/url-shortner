@@ -462,7 +462,7 @@ test.describe("the landing page", () => {
     await page.goto("/")
     await expect(card(page, "Analytics")).toBeVisible()
 
-    // #14110d and #1e1a14 (DESIGN.md), as the browser reports them.
+    // #14110d and #1e1a14, as the browser reports them.
     expect(
       await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
     ).toBe("rgb(20, 17, 13)")
@@ -489,7 +489,7 @@ test.describe("the landing page", () => {
     // 8 px higher and 3% larger (Tailwind sets the `translate` and `scale` properties, not `transform`).
     await expect.poll(() => style(page, title, "translate")).toBe("0px -8px")
     expect(await style(page, title, "scale")).toBe("1.03")
-    // #29231a, the raised surface, and the shadow of DESIGN.md (Elevation).
+    // #29231a, the raised surface, and the shadow of a feature card.
     expect(await style(page, title, "background-color")).toBe("rgb(41, 35, 26)")
     expect(await style(page, title, "box-shadow")).toContain(
       "rgba(0, 0, 0, 0.5) 0px 18px 40px 0px"

@@ -60,7 +60,6 @@ docs/current_idea.md
 /docs/
 /load/
 CONTEXT.md
-DESIGN.md
 PRODUCT.md
 docker-compose.load.yml
 scripts/setup-ubuntu.sh

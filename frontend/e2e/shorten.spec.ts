@@ -61,7 +61,7 @@ test.describe("a Creator shortens a URL", () => {
     // Regression: the card once collapsed to 34px at the far right. At 1280px wide its column is 528px.
     const card = await page.locator('[data-slot="card"]').boundingBox()
     expect(card!.width).toBeGreaterThan(480)
-    // DESIGN.md typography: labels are 14px / 600, URLs are 16px.
+    // Typography: labels are 14px / 600, URLs are 16px.
     await expect(page.locator('label[for="long-url"]')).toHaveCSS(
       "font-weight",
       "600"
@@ -94,7 +94,7 @@ test.describe("a Creator shortens a URL", () => {
       "href",
       shortUrl
     )
-    // Visit URL and Copy are the same kind of control: both show the field-edge colour (#7d7360, DESIGN.md `border-field`).
+    // Visit URL and Copy are the same kind of control: both show the field-edge colour (#7d7360, the `border-field` token).
     for (const control of [
       page.getByRole("link", { name: "Visit URL" }),
       page.getByRole("button", { name: "Copy", exact: true }),

@@ -9,7 +9,7 @@ import { strings } from "@/strings"
 
 // Hovering a card makes it pop out: it rises, grows a little, lights its border and gets a shadow.
 // With reduced motion it only lights its border (the movement is `motion-safe`). Nothing else on
-// the page moves, and the cards hold no control, so there is nothing to focus (DESIGN.md).
+// the page moves, and the cards hold no control, so there is nothing to focus.
 // The hover belongs to the wrapper, which never moves: if the card itself listened, its bottom edge
 // would rise away from a pointer resting on it, and the card would flicker.
 function FeatureCard({

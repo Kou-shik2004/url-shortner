@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
-// The card of the page (DESIGN.md): the form, the result and the login form each live in one.
+// The card of the page: the form, the result and the login form each live in one.
 // Its title is a heading of the level the page needs (the page's own h1 may be elsewhere).
 export function TitledCard({
   title,
