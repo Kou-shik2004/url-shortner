@@ -43,31 +43,69 @@ npm run test:e2e         # Playwright in a real browser against the running stac
 
 ## Deploy
 
-The backend runs on Render (`render.yaml`) and the React app on Vercel (`frontend/vercel.json`). Vercel is the only
-public address: it forwards `/api/*` and every Short Link (`/<7 characters>`) to Render, and sends a secret header with
-each forwarded request, so the backend can trust the Visitor's IP. Do the steps in this order, because each
-needs a value from the one before.
+Everything below is free and needs no credit card. Free plans change, so check the pages linked in "What the free plans cost
+you" before you start (limits last read on 2026-10-25).
 
-1. **Pick the secret.** A long random value, used in steps 3 and 4: `openssl rand -base64 48`
-2. **Vercel, first deploy.** New Project, import this repository, set **Root Directory** to `frontend` (Vite is detected).
+How the parts are placed:
+
+| Part | Where | Why there |
+|---|---|---|
+| React app and the public address | Vercel | Free for personal use. It forwards `/api/*` and every Short Link (`/<7 characters>`) to the API and adds a secret header, so the API can trust the Visitor's IP (ADR 0004). |
+| API, Celery worker and Celery beat | One free Render web service | A free Render service has no worker type, so `backend/scripts/start.sh` starts all three in one container (ADR 0007). |
+| Postgres | Neon | No expiry and no card. Render's free Postgres is deleted after 30 days. |
+| General Redis (refresh tokens, click counters, Celery queue, rate limits) | Aiven for Valkey, free plan | It keeps its data and has backups, and it has no monthly command limit. Render's free Key Value loses everything on a restart. |
+| Cache Redis (redirect cache only) | Upstash, free plan | Losing it costs one database lookup per link, and the cache uses about one command per redirect. |
+
+Make these accounts first (GitHub, Vercel, Render, Neon, Aiven, Upstash), then do the steps in this order, because each needs
+a value from the one before.
+
+1. **Pick the secret.** A long random value, used in steps 6 and 7: `openssl rand -base64 48`
+2. **Neon.** New project. Open **Connect**, turn **Connection pooling** off (the direct address, with no `-pooler` in the
+   host), and copy the connection string. Use it as it is: the app converts Neon's `sslmode` and `channel_binding` options for
+   its async driver.
+3. **Aiven.** Create a **Valkey** service on the **Free** plan. When it runs, copy the **Service URI** (it starts with
+   `rediss://`). In the service's advanced settings, set `valkey_maxmemory_policy` to `noeviction`: this Redis holds data that
+   exists nowhere else, so it must fail loudly when full and never drop a key (ADR 0005).
+4. **Upstash.** Create a Redis database on the free plan and copy its `rediss://` address (the Redis protocol address, not the REST one).
+5. **Vercel, first deploy.** New Project, import this repository, set **Root Directory** to `frontend` (Vite is detected).
    Deploy. Note the address, `https://<project>.vercel.app`. The site shows, but `/api` does not work yet.
-3. **Render.** New, Blueprint, pick this repository (it reads `render.yaml`). It asks for two values:
-   `LINKS_PUBLIC_BASE_URL` = the Vercel address from step 2 (no trailing slash), `RATELIMIT_PROXY_SECRET` = the secret.
-   It makes the API (runs migrations before each deploy), the worker, beat, Postgres and the two Key Value instances.
-   When it is live, note the API address, `https://shorty-api-<id>.onrender.com`.
-4. **Vercel, connect.** Settings, Environment Variables (Production): `ORIGIN_URL` = the API address from step 3 (no
+6. **Render.** New, Blueprint, pick this repository (it reads `render.yaml`). It asks for five values:
+   `DATABASE_URL` (step 2), `REDIS_URL` (step 3), `LINKS_CACHE_REDIS_URL` (step 4), `LINKS_PUBLIC_BASE_URL` (the Vercel address
+   from step 5, no trailing slash) and `RATELIMIT_PROXY_SECRET` (the secret). When it is live, note the API address,
+   `https://shorty-api-<id>.onrender.com`.
+7. **Vercel, connect.** Settings, Environment Variables (Production): `ORIGIN_URL` = the API address from step 6 (no
    trailing slash), `ORIGIN_SECRET` = the secret. Redeploy.
-5. **Check it:** `DOCS_HIDDEN=1 ORIGIN_URL=https://shorty-api-<id>.onrender.com scripts/smoke.sh https://<project>.vercel.app`
+8. **Keep-alive.** In your GitHub repository: Settings, Secrets and variables, Actions, Variables, add `SITE_URL` = the Vercel
+   address. The workflow `.github/workflows/keepalive.yml` then calls `/api/v1/health` every 10 minutes (see below).
+9. **Check it:** `DOCS_HIDDEN=1 ORIGIN_URL=https://shorty-api-<id>.onrender.com scripts/smoke.sh https://<project>.vercel.app`
    (needs `curl` and `python3`; `ORIGIN_URL` also checks Swagger and the rate limit on the Render address itself).
    Then open the Vercel address in a browser, sign up, reload (you stay signed in), and open a Short Link.
 
 - Keep `FORWARDED_ALLOW_IPS` unset on Render. The API trusts `X-Forwarded-For` only on a request that carries the secret;
   a request sent straight to the Render address with a made-up header is not counted by that header (the smoke script checks it).
-- Watch on the first deploy: Render's health check calls `/api/v1/health`, which has the default limit of 60 requests a minute per
-  IP. If the service is marked unhealthy with 429s in its log, the probe is faster than that.
-- Logs of the worker and beat show the click flush (every minute) and the daily cleanup.
-- Cost: Render has no free plan for a worker, and a free web service sleeps, so the services use Render's default paid
-  plans. Only the cache Key Value instance is free (losing it costs one database lookup per link).
+- Logs: the Render log shows the API, the worker and beat in one stream. The click flush runs every minute, the cleanup
+  daily at 00:00 UTC.
+- If the service is marked unhealthy with 429s in its log, Render's health probe is faster than the 60 requests a minute that
+  `/api/v1/health` allows per IP.
+
+### What the free plans cost you
+
+- **The API sleeps** after 15 minutes without a request ([Render](https://render.com/docs/free)), and the next request waits
+  about a minute. The keep-alive workflow prevents that with one request every 10 minutes. GitHub may run it late or skip a
+  run, and [turns scheduled workflows off after 60 days without repository activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows):
+  push a commit or press "Enable workflow" in the Actions tab. Without the keep-alive the site still works, only slowly after idle time.
+- **The click flush and the daily cleanup run only while the service is awake.** Clicks wait in Redis and are written to Postgres
+  at the next flush (ADR 0001). Render may also restart the service at any time; at worst about a minute of Clicks is lost,
+  which ADR 0001 accepts.
+- **Aiven saves Redis to disk every 10 minutes.** If it restarts or is switched off, it returns with the last snapshot, so up to 10 minutes of Click counters and refresh tokens can be lost (people would have to sign in again). A free service also gets no choice of region.
+- **Aiven switches a free service off when it is not used** ([Aiven](https://aiven.io/free-valkey-database)). The keep-alive
+  request reaches Redis through the rate limiter, which counts as use. If the service is off, power it on in the Aiven console.
+- **Neon** gives [1 GB of storage and 100 compute-hours a month](https://neon.com/pricing) and sleeps when idle, so the first
+  query after a quiet time is a little slower.
+- **Upstash** allows [500,000 commands a month](https://upstash.com/pricing/redis). After that the cache stops answering and the
+  API reads Postgres for every redirect.
+- **Vercel Hobby** is [for personal, non-commercial use only](https://vercel.com/docs/limits/fair-use-guidelines). Do not load test it.
+- The free Render instance has 0.1 CPU and 512 MB of memory; the three processes use about 260 MB when idle.
 
 ## Tests and checks
 
