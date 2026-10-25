@@ -1,6 +1,6 @@
 # Shorty: design
 
-This file explains how Shorty is built and why. To run it, test it or deploy it, read the [README](README.md).
+This file explains how Shorty is built and why. To run it or test it, read the [README](README.md).
 
 ## Contents
 
@@ -13,7 +13,6 @@ This file explains how Shorty is built and why. To run it, test it or deploy it,
 - [Data model](#data-model)
 - [When a part fails](#when-a-part-fails)
 - [What Shorty does not do](#what-shorty-does-not-do)
-- [Known limits of the free hosting](#known-limits-of-the-free-hosting)
 
 ## The system at a glance
 
@@ -31,7 +30,7 @@ Each part has one job.
   Celery queue and refresh token IDs.
 - The cache Redis (Upstash) holds copies of Short Link rows so a redirect can skip Postgres. Losing it costs speed, never
   data.
-- GitHub Actions calls `/api/v1/health` every 10 minutes so the free Render container does not go to sleep.
+- GitHub Actions calls `/api/v1/health` every 10 minutes so the Render container does not go to sleep.
 
 On your own machine, Docker Compose starts the same parts, and the Vite dev server does the job that Vercel does online.
 The README shows how.
@@ -58,9 +57,9 @@ Five requirements shaped the rest of this file.
   should not wait for a database write.
 - An anonymous Short Link expires 10 days after it is made. An Account's Short Link never does.
 - Every route is rate limited, because anyone on the internet can call it.
-- Hosting must cost $0. Free plans sleep, have no background worker type, and lose data in some places, and the design has
-  to work with that.
-- The repository is public, so a stranger must be able to run it and deploy it without paying.
+- The hosting plans have limits: a service sleeps when idle, there is no background worker type, and some data stores lose
+  data after a time or a restart. The design has to work with that.
+- The repository is public, so a stranger must be able to run the whole system on their own machine with one command.
 
 ## The life of a Short Link
 
@@ -122,108 +121,117 @@ Five requirements shaped the rest of this file.
 
 ## Decisions
 
-Each decision says what the problem was, what was chosen, why, and what it costs.
+Each decision below gives the problem, the choice, the reason and the cost.
 
 ### Click Counts are buffered in Redis
 
-- **Problem.** A write to Postgres on every redirect would make the database the bottleneck on the busiest path.
-- **Choice.** Count in Redis, flush to Postgres every 60 seconds with Celery.
-- **Why.** `INCR` is cheap, and the flush turns thousands of writes into one `UPDATE` per Short Link per minute.
-- **Cost.** If the general Redis crashes, up to about 60 seconds of Clicks are lost. Click Counts are analytics, not money,
-  so this is accepted. While the general Redis is down, redirects still work but are not counted, and reading a Click Count
-  answers 503.
+A write to Postgres on every redirect would make the database the bottleneck on the busiest path. So each Click adds one to
+a counter in Redis, and Celery flushes the counters to Postgres every 60 seconds. `INCR` is cheap, and the flush turns
+thousands of writes into one `UPDATE` per Short Link per minute.
+
+The cost is that if the general Redis crashes, up to about 60 seconds of Clicks are lost. Click Counts are analytics, not
+money, so this is accepted. While the general Redis is down, redirects still work but are not counted, and reading a Click
+Count answers 503.
 
 ### A Short Code is a truncated hash with a counter
 
-- **Problem.** A Short Code should be short, unguessable in order, and different for each Short Link.
-- **Choice.** Hash the Destination URL with a Postgres counter, encode in Base62, keep 7 characters.
-- **Why.** 62 to the power of 7 is about 3.5 trillion values, so a collision is rare. The counter makes every input
-  unique, so the same URL gets a new code each time and two Creators never share a Click Count.
-- **Cost.** A collision still can happen, so the column is unique and the insert retries (up to 5 times).
-- **Rejected.** A plain counter in Base62 makes codes that come in order and are easy to guess. A hash of the URL alone
-  gives the same code to everyone who shortens that URL.
+A Short Code should be short, hard to guess and different for each Short Link. Shorty hashes the Destination URL together
+with a Postgres counter, encodes the hash in Base62 and keeps 7 characters. 62 to the power of 7 is about 3.5 trillion
+values, so collisions are rare. The counter makes every input unique, so the same URL gets a new code each time and two
+Creators never share a Click Count.
+
+A collision can still happen, so the column is unique and the insert retries, up to 5 times. Two simpler options were
+rejected. A plain counter in Base62 gives codes in order that are easy to guess. A hash of the URL alone gives the same code
+to everyone who shortens that URL.
 
 ### JWT access tokens with rotating refresh tokens
 
-- **Problem.** The page needs a sign-in that survives a reload, with a logout that really ends the session.
-- **Choice.** A 15-minute access JWT in memory, and a 7-day refresh token in an `httpOnly` cookie. The refresh token's ID
-  lives in Redis and is spent on each use.
-- **Why.** A token kept in `localStorage` can be stolen by a script injected into the page. A token in memory is gone on
-  reload, and the cookie brings it back. Because the ID is in Redis, logout and reuse detection work.
-- **Cost.** Refresh depends on the general Redis. While it is down, sign-in still works but returns no refresh cookie,
-  refresh answers 503, and logout clears the cookie but cannot revoke the stored ID, which ends by itself after 7 days.
-- **Rejected.** Server sessions in Redis are simpler, but the JWT pattern was chosen because it is the common one.
+The page needs a sign-in that survives a reload, with a logout that really ends the session. Shorty uses a 15-minute access
+JWT kept in memory, and a 7-day refresh token in an `httpOnly` cookie. The refresh token's ID lives in Redis and is spent on
+each use.
+
+A token kept in `localStorage` can be stolen by a script injected into the page. A token in memory is gone on reload, and
+the cookie brings it back. Because the ID is in Redis, logout and reuse detection work. Server sessions in Redis would be
+simpler, but the JWT pattern was chosen because it is the common one.
+
+The cost is that refresh depends on the general Redis. While it is down, sign-in still works but returns no refresh cookie,
+refresh answers 503, and logout clears the cookie but cannot revoke the stored ID, which ends by itself after 7 days.
 
 ### All traffic goes through Vercel, and the API trusts only Vercel
 
-- **Problem.** The refresh cookie must be first-party, and the API must know the Visitor's real IP for rate limiting.
-- **Choice.** Vercel rewrites `/api/*` and `/<7 characters>` to the API, so the browser sees one site. Vercel adds a secret
-  header, `x-origin-secret`. The API reads `X-Forwarded-For` only on a request that carries the secret.
-- **Why.** Vercel's outgoing addresses are not fixed, and anyone can send a made-up `X-Forwarded-For`, so an address
-  cannot be the proof. A shared secret can.
-- **The origin lock.** With the secret set, every route except `/api/v1/health` answers 403 to a request without it. Seen
-  on the live site: requests sent straight to the Render address arrive from many different addresses, so 70 of them were
-  never refused. Through Vercel the limit counted exactly (60 answered, then 429). The health route stays open because the
-  host's own probe cannot send the secret.
-- **Cost.** A redirect makes one extra hop. Uvicorn's own forwarded-header handling must stay off, because trusting it would
-  skip the secret.
+The refresh cookie must be first-party, and the API must know the Visitor's real IP for rate limiting. Vercel rewrites
+`/api/*` and `/<7 characters>` to the API, so the browser sees one site. Vercel also adds a secret header,
+`x-origin-secret`, and the API reads `X-Forwarded-For` only on a request that carries the secret. Vercel's outgoing
+addresses are not fixed, and anyone can send a made-up `X-Forwarded-For`, so an address cannot be the proof. A shared secret
+can.
+
+The secret also locks the origin. With it set, every route except `/api/v1/health` answers 403 to a request without it. This
+was found on the live site: requests sent straight to the Render address arrive from many different addresses, so 70 of them
+were never refused. Through Vercel the limit counted exactly, with 60 answered and then 429. The health route stays open
+because the host's own probe cannot send the secret.
+
+The cost is one extra hop on every redirect. Uvicorn's own forwarded-header handling must also stay off, because trusting it
+would skip the secret.
 
 ### Two Redis instances
 
-- **Problem.** The redirect cache and the other Redis data need opposite memory policies.
-- **Choice.** The general Redis never evicts (`noeviction`). The cache Redis has a memory limit and drops the least-used
-  keys first (`allkeys-lfu`).
-- **Why.** The cache is a copy of Postgres, so losing an entry is harmless and it should be dropped under pressure. Click
-  counters, the Celery queue, rate limit counters and refresh token IDs exist nowhere else, so a full Redis must fail loudly
-  and never drop a key. One instance would force a compromise, and every compromise policy can evict something that matters.
-- **Cost.** One more service to run. It also isolates failures: if the cache Redis is down, redirects read Postgres while
-  Clicks and background jobs keep working.
+The redirect cache and the rest of the Redis data need opposite memory policies. The general Redis never evicts
+(`noeviction`). The cache Redis has a memory limit and drops the least-used keys first (`allkeys-lfu`).
+
+The cache is a copy of Postgres, so losing an entry is harmless and it should be dropped under pressure. Click counters, the
+Celery queue, rate limit counters and refresh token IDs exist nowhere else, so a full Redis must fail loudly and never drop a
+key. One instance would force a compromise, and every compromise policy can evict something that matters.
+
+The cost is one more service to run. It also isolates failures: if the cache Redis is down, redirects read Postgres while
+Clicks and background jobs keep working.
 
 ### Rate limits count by Account or IP
 
-- **Problem.** Every route can be called by anyone, and an Account must not be able to buy a fresh budget by making more
-  Accounts.
-- **Choice.** Requests per minute, counted per client. A client is the Account when the request has a valid access token,
-  otherwise the IP.
+Every route can be called by anyone, and an Account must not be able to buy a fresh budget by making more Accounts. Shorty
+counts requests per minute per client. A client is the Account when the request has a valid access token, and the IP
+otherwise.
 
-  | Route group | Limit |
-  |---|---|
-  | Open a Short Link | 1000 per IP |
-  | Make a Short Link, anonymous | 10 |
-  | Make a Short Link, signed in | 30 |
-  | Log in | 5 per IP, and 10 per email typed |
-  | Sign up | 3 per IP |
-  | Everything else | 60 |
+| Route group | Limit |
+|---|---|
+| Open a Short Link | 1000 per IP |
+| Make a Short Link, anonymous | 10 |
+| Make a Short Link, signed in | 30 |
+| Log in | 5 per IP, and 10 per email typed |
+| Sign up | 3 per IP |
+| Everything else | 60 |
 
-- **Why.** The redirect limit is high because many Visitors share one IP (mobile networks, offices), and it only has to stop
-  one script. Log in and sign up always count by IP, because a token proves nothing on those routes. The login is also
-  counted per email, so many IPs guessing one password are slowed. An IPv6 client gets a whole `/64` network, so all
-  addresses in one `/64` share one counter.
-- **Cost.** The counters live in the general Redis. If it is down, the limiter lets requests through, so a Redis outage does
-  not take the whole site down.
+The redirect limit is high because many Visitors share one IP (mobile networks, offices), and it only has to stop one
+script. Log in and sign up always count by IP, because a token proves nothing on those routes. The login is also counted per
+email, so many IPs guessing one password are slowed. An IPv6 client gets a whole `/64` network, so all addresses in one `/64`
+share one counter.
 
-### Free hosting in one container
+The counters live in the general Redis. If it is down, the limiter lets requests through, so a Redis outage does not take the
+whole site down.
 
-- **Problem.** The project must run for $0, and free plans do not offer a worker.
-- **Choice.** The API, the worker and beat run together in one free Render service, started by one script. The script runs
-  the migration first, then starts the three processes, and exits if any of them stops, so Render restarts the whole
-  container.
-- **Why.** A free Render service has no worker type and no pre-deploy command. The worker runs a single process because the
-  free instance has little memory.
-- **Where the data lives.** Render's free Postgres is deleted after 30 days and its free Key Value is emptied by every
-  restart, so Postgres is on Neon, the general Redis is on Aiven, and the cache Redis is on Upstash.
-- **Cost.** See [Known limits](#known-limits-of-the-free-hosting). The design already tolerates a sleeping container: the
-  counters keep growing in Redis, and Postgres catches up at the next flush.
+### One container for the API, the worker and beat
+
+The hosting plan has no worker type and no pre-deploy command. So the API, the worker and beat run together in one Render
+service, started by one script. The script runs the migration first, then starts the three processes, and exits if any of
+them stops, so Render restarts the whole container. The worker runs a single process because the instance has little memory.
+
+Render's own Postgres is deleted after 30 days on this plan, and its Key Value is emptied by every restart. So Postgres is
+on Neon, the general Redis is on Aiven, and the cache Redis is on Upstash. The data stays outside the container, and a
+restart of the container never touches it.
+
+The design already tolerates a sleeping container: the counters keep growing in Redis, and Postgres catches up at the next
+flush. What a sleeping or restarted container does lose is small. The Click flush and the daily cleanup run only while the
+container is awake, and a restart of the general Redis can lose up to 10 minutes of Click counters and refresh tokens,
+because Aiven saves it to disk every 10 minutes.
 
 ### Backend code is grouped by layer
 
-- **Problem.** Where should the files go?
-- **Choice.** One folder per kind of file (`routers`, `services`, `models`, `schemas`, `dependencies`, `constants`,
-  `exceptions`, `tasks`, `core`), one file per area inside each.
-- **Why.** Grouping by domain solves the problems of big teams and many areas. This project has one developer and three
-  small areas (auth, links, health), and a by-domain tree cost more than it gave.
-- **Cost.** One feature is spread over several folders. Move to by-domain when the team grows past two developers, the areas
-  pass five or six, or one change keeps touching four or five folders.
+The backend has one folder per kind of file (`routers`, `services`, `models`, `schemas`, `dependencies`, `constants`,
+`exceptions`, `tasks`, `core`) and one file per area inside each. Grouping by domain solves the problems of big teams and
+many areas. This project has one developer and three small areas (auth, links, health), and a by-domain tree cost more than
+it gave.
+
+The cost is that one feature is spread over several folders. The layout should change to by-domain when the team grows past
+two developers, the areas pass five or six, or one change keeps touching four or five folders.
 
 ## Data model
 
@@ -270,19 +278,3 @@ In Redis:
 
 No custom domains, custom Short Codes, QR codes or sharing buttons. Analytics are only the total Click Count. There is no
 email verification and no password reset.
-
-## Known limits of the free hosting
-
-These limits come from the free plans as they were on 2026-10-25. Plans change, so check the plan pages before you rely on
-a number.
-
-- The API sleeps after 15 minutes without a request, and the next one waits about a minute. The keep-alive workflow
-  prevents that, but GitHub may run it late, and turns scheduled workflows off after 60 days without repository activity.
-- The Click flush and the daily cleanup run only while the container is awake.
-- Aiven saves Redis to disk every 10 minutes. If it restarts, up to 10 minutes of Click counters and refresh tokens can be
-  lost, and people have to sign in again. Aiven also switches a free service off when it is not used.
-- Upstash allows 500,000 commands a month. After that the cache stops answering and the API reads Postgres for every
-  redirect.
-- Neon sleeps when idle, so the first query after a quiet time is a little slower.
-- The Render instance has 0.1 CPU and 512 MB of memory. The three processes use about 260 MB when idle.
-- Vercel Hobby is for personal, non-commercial use, so do not load test it.

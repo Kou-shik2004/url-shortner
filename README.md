@@ -1,6 +1,6 @@
 # Shorty
 
-**A URL shortener with fast cached redirects, buffered Click counts and Accounts. FastAPI, Celery and React.**
+**A URL shortener with cached redirects, buffered Click counts and Accounts. FastAPI, Celery and React.**
 
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
@@ -14,9 +14,75 @@
 <!-- DEMO VIDEO: drag the .mp4 into GitHub's editor here and GitHub makes the link. Then delete this comment. -->
 <!-- *Caption: say what to watch for, in one sentence.* -->
 
-> [!NOTE]
-> **Status:** shortening, redirects, Accounts, Click Counts, rate limiting and the free deploy are done and live.
-> Load testing has not been done yet.
+## Contents
+
+- [Project layout](#project-layout)
+- [About](#about)
+- [How a Short Link works](#how-a-short-link-works)
+- [Try it](#try-it)
+- [Requirements](#requirements)
+- [Run it with Docker](#run-it-with-docker)
+- [Developer setup](#developer-setup)
+- [Services and ports](#services-and-ports)
+- [Configuration](#configuration)
+- [API](#api)
+- [Tests and checks](#tests-and-checks)
+- [Where it runs](#where-it-runs)
+- [License](#license)
+
+## Project layout
+
+```text
+url-shortner/
+├── backend/                     FastAPI app, Celery tasks, migrations, tests
+│   ├── Dockerfile               One image for the api, worker and beat services
+│   ├── pyproject.toml           Dependencies, installed with uv (uv.lock pins them)
+│   ├── alembic.ini
+│   ├── alembic/versions/        Async database migrations, one file per change
+│   ├── scripts/start.sh         Production start: migrate, then API + worker + beat
+│   ├── tests/                   pytest, against real Postgres and Redis
+│   └── app/
+│       ├── main.py              Creates the app and registers the routers
+│       ├── routers/             HTTP routes: auth, links, health
+│       ├── services/            Business logic: links, clicks, cache, short_code, auth, ratelimit
+│       ├── models/              SQLAlchemy tables: account, link
+│       ├── schemas/             Pydantic request and response shapes
+│       ├── dependencies/        Route checks: current Account, owned link, rate limit, origin lock
+│       ├── tasks/               Celery jobs: Click flush, delete a link, clean up expired links
+│       ├── core/                Settings, database, Redis clients, security, Celery app
+│       ├── constants/           Limits, lifetimes, error messages
+│       └── exceptions/          HTTP errors the routes raise
+├── frontend/                    React app
+│   ├── src/
+│   │   ├── routes/              Pages: /, /login, /signup, /dashboard
+│   │   ├── components/          Page parts, and ui/ for the shadcn components
+│   │   ├── auth/                Sign-in state, token in memory, refresh
+│   │   ├── lib/                 Small helpers: error messages, copy, formatting
+│   │   ├── client/              API client generated from the OpenAPI schema
+│   │   └── strings.ts           Every piece of text the page shows
+│   ├── e2e/                     Playwright tests, run in a real browser
+│   ├── vite.config.ts           Dev server and the proxy to the API
+│   └── vercel.json              Routes that send /api/* and Short Links to the API
+├── docker-compose.yml           The local stack: frontend, api, worker, beat, postgres, two Redis
+├── docker/postgres/             init-test-db.sql, which Compose mounts into Postgres
+├── render.yaml                  Render Blueprint: the API container
+├── scripts/smoke.sh             Checks a running site through its public address
+├── .github/
+│   ├── workflows/               Backend CI, frontend CI, keep-alive
+│   └── assets/diagrams/         The diagrams in this README and DESIGN.md
+├── .env.example                 Settings that work with docker-compose.yml
+├── DESIGN.md                    How the system works and why
+└── LICENSE
+```
+
+Where the Docker files are:
+
+- `backend/Dockerfile` builds the image for `api`, `worker` and `beat`. Compose starts the same image three times with
+  different commands (`build: ./backend`), and Render builds it from the same file.
+- The `frontend` service has no Dockerfile. Compose runs the official `node:24` image and mounts `frontend/` into it, and
+  Vercel builds the frontend itself.
+- `docker/postgres/` holds only `init-test-db.sql`. Compose mounts it into the Postgres container, and it creates the test
+  database the first time Postgres starts.
 
 ## About
 
@@ -24,40 +90,25 @@ Paste a long URL and get a Short Link with a 7-character Short Code. Anyone who 
 original page. You do not need an Account: a Short Link made without one works for 10 days. An Account's Short Links never
 expire, and the Account can see how many times each one was opened and delete it.
 
-- **FastAPI** serves the API. **Celery** runs the background jobs: the Click flush every minute and the daily cleanup of
-  expired Short Links.
-- **PostgreSQL** is the source of truth. **Redis** holds the fast data: a cache of Short Links, pending Click counters,
-  rate limit counters, refresh token IDs and the Celery queue. There are two Redis instances on purpose, and
-  [DESIGN.md](DESIGN.md) explains why.
-- **React and Vite** build the page. Locally, Vite sends `/api` and every Short Link to the API, the same way Vercel does
+- FastAPI serves the API. Celery runs the background jobs: the Click flush every minute and the daily cleanup of expired
+  Short Links.
+- PostgreSQL is the source of truth. Redis holds the fast data: a cache of Short Links, pending Click counters, rate limit
+  counters, refresh token IDs and the Celery queue. There are two Redis instances on purpose, and [DESIGN.md](DESIGN.md)
+  explains why.
+- React and Vite build the page. Locally, Vite sends `/api` and every Short Link to the API, the same way Vercel does
   online.
 
-This README is about running Shorty. [DESIGN.md](DESIGN.md) explains how it works and why each choice was made.
-
-## Contents
-
-- [How a Short Link works](#how-a-short-link-works)
-- [Try it](#try-it)
-- [Before you start](#before-you-start)
-- [Quick start](#quick-start)
-- [Developer setup](#developer-setup)
-- [Services and ports](#services-and-ports)
-- [Configuration](#configuration)
-- [Tests and checks](#tests-and-checks)
-- [Deploy for $0](#deploy-for-0)
-- [Troubleshooting](#troubleshooting)
-- [Project layout](#project-layout)
-- [Credits](#credits)
-- [License](#license)
+This README is for anyone who wants to try Shorty or run it on their own machine. [DESIGN.md](DESIGN.md) explains how it
+works and why each choice was made.
 
 ## How a Short Link works
 
-1. **Shorten.** You send a Destination URL. The API makes a Short Code from a hash of the URL and a counter, and stores the
+1. Shorten. You send a Destination URL. The API makes a Short Code from a hash of the URL and a counter, and stores the
    row in Postgres.
-2. **Open.** A Visitor opens `/<code>`. The API checks the rate limit, then looks in the cache Redis, and falls back to
+2. Open. A Visitor opens `/<code>`. The API checks the rate limit, then looks in the cache Redis, and falls back to
    Postgres on a miss.
-3. **Redirect.** The API answers `302` with the Destination URL. An expired Short Link answers `410`, an unknown one `404`.
-4. **Count.** Each Click adds one to a counter in Redis. Every 60 seconds the worker adds the counters to Postgres.
+3. Redirect. The API answers `302` with the Destination URL. An expired Short Link answers `410`, an unknown one `404`.
+4. Count. Each Click adds one to a counter in Redis. Every 60 seconds the worker adds the counters to Postgres.
 
 ## Try it
 
@@ -68,17 +119,17 @@ Open the [live site](https://url-shortner-sand-nine.vercel.app).
 - Sign up with an email and a password. The dashboard lists your Short Links with their Click Counts, lets you make
   Short Links that never expire, and deletes them after a confirmation.
 
-The first request after a quiet time can take about a minute, because the free API host goes to sleep when nobody uses it.
+The first request after a quiet time can take about a minute, because the API container goes to sleep when nobody uses it.
 
-## Before you start
+## Requirements
 
-- **Docker with the Compose plugin, required.** Check with `docker compose version`. Docker Desktop on macOS and Windows
+- Docker with the Compose plugin (required). Check with `docker compose version`. Docker Desktop on macOS and Windows
   includes it. On Linux, see [Docker's install guide](https://docs.docker.com/engine/install/).
-- **Git, required**, to clone the repository.
-- **Node 24, only for the [developer setup](#developer-setup) and the frontend tests.** The quick start runs Node inside
+- Git (required), to clone the repository.
+- Node 24 (only for the [developer setup](#developer-setup) and the frontend tests). The Docker setup runs Node inside
   Docker, so it needs nothing on your machine.
 
-## Quick start
+## Run it with Docker
 
 Everything runs in Docker: the API, the worker, beat, Postgres, both Redis instances and the page.
 
@@ -89,9 +140,8 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-> [!TIP]
-> The first start is slow. Docker builds the backend image, and the `frontend` container runs `npm ci` before the page is
-> ready. Follow it with `docker compose logs -f frontend`; the page is ready when Vite prints its address.
+The first start takes a few minutes: Docker builds the backend image, and the `frontend` container runs `npm ci` before the
+page is ready. Follow it with `docker compose logs -f frontend`. The page is ready when Vite prints its address.
 
 Open <http://localhost:5173>.
 
@@ -116,7 +166,7 @@ npm install
 npm run dev                                     # http://localhost:5173
 ```
 
-Both this and the quick start use port 5173, so start only one of them. If the `frontend` container is running, stop it
+Both this and the Docker setup above use port 5173, so run only one of them. If the `frontend` container is running, stop it
 with `docker compose stop frontend`.
 
 - `backend/` is mounted into the containers, and the API reloads when you save. Restart Celery after you change a task:
@@ -160,6 +210,55 @@ Settings come from environment variables. `cp .env.example .env` gives values th
 | `RATELIMIT_PROXY_SECRET` | The secret Vercel sends in `x-origin-secret`. When set, requests without it get 403 | unset |
 | `TEST_DATABASE_URL`, `TEST_REDIS_URL`, `TEST_CACHE_REDIS_URL` | Used only by the backend tests, so they never touch your data | in `.env.example` |
 
+## API
+
+Swagger UI lists every route, but only when `ENVIRONMENT=local`, so the live site hides it. All routes are under `/api/v1`.
+Every error body is `{ "detail": ... }`, and every route can also answer 429 when you hit a rate limit.
+
+| Method | Path | Auth | Success | Errors |
+|---|---|---|---|---|
+| POST | `/urls` with `{ "url": ... }` | optional | 201 with the Short Link. Without a token it is anonymous and expires | 401 (token rejected), 422 |
+| GET | `/urls` | required | 200, your Short Links with their Click Counts | 401, 503 |
+| GET | `/urls/{short_code}/stats` | required, owner | 200, one Short Link with its Click Count | 401, 404, 503 |
+| DELETE | `/urls/{short_code}` | required, owner | 202, deleted in the background | 401, 404 |
+| GET | `/urls/{short_code}` | none | 302 to the Destination URL, and counts a Click | 404, 410 expired, 422 |
+| POST | `/auth/signup` with `{ "email": ..., "password": ... }` | none | 201, an access token and a refresh cookie | 409 email taken, 422 |
+| POST | `/auth/login` as form fields `username` (the email) and `password` | none | 200, an access token and a refresh cookie | 401 |
+| POST | `/auth/refresh` | refresh cookie | 200, a new access token and a new cookie | 401, 503 |
+| POST | `/auth/logout` | refresh cookie | 204 | none |
+| GET | `/auth/me` | required | 200, `email` and `created_at` | 401 |
+| GET | `/health` | none | 200, `{ "postgres": "ok", "redis": "ok" }` | 503 |
+
+Make a Short Link without an Account:
+
+```sh
+curl -X POST http://localhost:8000/api/v1/urls \
+  -H 'content-type: application/json' \
+  -d '{"url": "https://example.com/a/very/long/page"}'
+```
+
+```json
+{
+  "short_code": "j1g0ekn",
+  "short_url": "http://localhost:8000/api/v1/urls/j1g0ekn",
+  "destination_url": "https://example.com/a/very/long/page",
+  "created_at": "2026-10-25T20:51:12.971576Z",
+  "expires_at": "2026-11-04T20:51:12.971576Z"
+}
+```
+
+Log in, then make a Short Link that never expires (`expires_at` is `null`):
+
+```sh
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
+  -d 'username=you@example.com&password=your-password' | python3 -c 'import sys, json; print(json.load(sys.stdin)["access_token"])')
+
+curl -X POST http://localhost:8000/api/v1/urls \
+  -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"url": "https://example.com/mine"}'
+```
+
 ## Tests and checks
 
 The backend tests run inside the `api` container against real Postgres and Redis. They use their own database
@@ -192,127 +291,28 @@ GitHub Actions runs the backend checks and tests (`backend.yml`) when backend fi
 tests and the production build (`frontend.yml`) when frontend files change. The Playwright tests need the whole stack, so
 they run on your machine.
 
-## Deploy for $0
+## Where it runs
 
-Everything below is free and needs no credit card. Free plans change, so check the pages linked in
-[What the free plans cost you](#what-the-free-plans-cost-you) before you start. Limits were last read on 2026-10-25.
+The live site runs on five services, and a sixth keeps the API awake.
 
-[DESIGN.md](DESIGN.md) explains why the parts are placed this way. In short:
-
-| Part | Where | Why there |
+| Service | What runs there | Why there |
 |---|---|---|
-| React app and the public address | Vercel | Free for personal use. It forwards `/api/*` and every Short Link (`/<7 characters>`) to the API and adds a secret header, so the API can trust the Visitor's IP |
-| API, Celery worker and Celery beat | One free Render web service | A free Render service has no worker type, so `backend/scripts/start.sh` starts all three in one container |
-| Postgres | Neon | No expiry and no card. Render's free Postgres is deleted after 30 days |
-| General Redis (refresh tokens, click counters, Celery queue, rate limits) | Aiven for Valkey, free plan | It keeps its data, has backups and has no monthly command limit. Render's free Key Value loses everything on a restart |
-| Cache Redis (redirect cache only) | Upstash, free plan | Losing it costs one database lookup per link, and the cache uses about one command per redirect |
+| Vercel | The React app, and the routes that send `/api/*` and every Short Link to the API | The browser sees one address, so the refresh cookie stays first-party. Vercel adds a secret header, so the API knows a request came through it |
+| Render | One container with the API, the Celery worker and Celery beat, started by `backend/scripts/start.sh` | These need processes that stay running. See below |
+| Neon | Postgres | The data lives outside the API container, so restarting or replacing the container never touches it |
+| Aiven (Valkey) | The general Redis | It saves its data to disk and runs with `noeviction`, because it holds data that exists nowhere else |
+| Upstash | The cache Redis | It only holds copies of Short Links. If it is lost, the API reads Postgres |
+| GitHub Actions | `keepalive.yml` calls `/api/v1/health` every 10 minutes | The API container sleeps after 15 minutes without a request, and this keeps the first Visitor from waiting about a minute |
 
-Make these accounts first: GitHub, Vercel, Render, Neon, Aiven and Upstash. Then do the steps in this order, because each
-one needs a value from the one before.
+### Why not everything on Vercel
 
-1. **Pick the secret.** A long random value, used in steps 6 and 7: `openssl rand -base64 48`
-2. **Neon.** Create a project. Open **Connect**, turn **Connection pooling** off (the direct address, with no `-pooler` in
-   the host) and copy the connection string. Use it as it is: the app converts Neon's `sslmode` and `channel_binding`
-   options for its async driver.
-3. **Aiven.** Create a **Valkey** service on the **Free** plan. When it runs, copy the **Service URI** (it starts with
-   `rediss://`). In the service's advanced settings, set `valkey_maxmemory_policy` to `noeviction`. This Redis holds data
-   that exists nowhere else, so it must fail loudly when full and never drop a key.
-4. **Upstash.** Create a Redis database on the free plan and copy its `rediss://` address (the Redis protocol address, not
-   the REST one). Upstash shows it inside a `redis-cli --tls -u redis://...` line. Copy only the URL, and write it with
-   `rediss://` (two `s`).
-5. **Vercel, first deploy.** New Project, import this repository, and set **Root Directory** to `frontend` (Vite is
-   detected). Deploy. Note the address, `https://<project>.vercel.app`. The site shows, but `/api` does not work yet.
-6. **Render.** New, Blueprint, pick this repository (it reads `render.yaml`). It asks for five values: `DATABASE_URL`
-   (step 2), `REDIS_URL` (step 3), `LINKS_CACHE_REDIS_URL` (step 4), `LINKS_PUBLIC_BASE_URL` (the Vercel address from step
-   5, no trailing slash) and `RATELIMIT_PROXY_SECRET` (the secret). When it is live, note the API address,
-   `https://<service>.onrender.com`.
-7. **Vercel, connect.** Settings, Environment Variables (Production): `ORIGIN_URL` is the API address from step 6 (no
-   trailing slash), and `ORIGIN_SECRET` is the secret. Redeploy.
-8. **Keep-alive.** In your GitHub repository, go to Settings, Secrets and variables, Actions, Variables, and add `SITE_URL`
-   with the Vercel address. The workflow `.github/workflows/keepalive.yml` then calls `/api/v1/health` every 10 minutes.
-9. **Check it.** This needs `curl` and `python3`. `ORIGIN_URL` also checks Swagger and the rate limit on the Render address
-   itself.
+Vercel runs code as time-limited functions, not as a process that stays running. Its
+[Celery guide](https://vercel.com/docs/frameworks/backend/celery) says tasks run in queue-triggered functions instead of a
+persistent worker, and that `celery beat` needs a long-running process, so periodic jobs become Vercel Cron Jobs. Moving
+everything there would mean rewriting the Click flush and the cleanup around that model. Render builds the same Dockerfile
+as the local stack, so the code does not change. Vercel keeps the page and the routes.
 
-   ```sh
-   DOCS_HIDDEN=1 ORIGIN_URL=https://<service>.onrender.com scripts/smoke.sh https://<project>.vercel.app
-   ```
-
-   Then open the Vercel address in a browser, sign up, reload (you stay signed in) and open a Short Link.
-
-A few things to know after the deploy:
-
-- Keep `FORWARDED_ALLOW_IPS` unset on Render. The API trusts `X-Forwarded-For` only on a request that carries the secret.
-- **Origin lock.** With `RATELIMIT_PROXY_SECRET` set, the API answers 403 to every request that does not carry the secret,
-  except `/api/v1/health`, because Render's own probe has no secret. So only Vercel can use the API. This matters because
-  requests sent straight to the Render address arrive from many different front-door addresses, so the per-IP limits never
-  fill up. The smoke script checks the 403.
-- The Render log shows the API, the worker and beat in one stream. The Click flush runs every minute and the cleanup daily
-  at 00:00 UTC.
-- If Render marks the service unhealthy and its log shows 429 responses, the health probe is faster than the 60 requests a
-  minute that `/api/v1/health` allows per IP.
-
-### What the free plans cost you
-
-- The API sleeps after 15 minutes without a request ([Render](https://render.com/docs/free)), and the next request waits
-  about a minute. The keep-alive workflow prevents that with one request every 10 minutes. GitHub may run it late or skip a
-  run, and
-  [turns scheduled workflows off after 60 days without repository activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
-  Push a commit or press "Enable workflow" in the Actions tab. Without the keep-alive the site still works, only slowly
-  after idle time.
-- The Click flush and the daily cleanup run only while the service is awake. Clicks wait in Redis and are written to
-  Postgres at the next flush. Render may also restart the service at any time. At worst about a minute of Clicks is lost.
-- Aiven saves Redis to disk every 10 minutes. If it restarts or is switched off, it returns with the last snapshot, so
-  up to 10 minutes of Click counters and refresh tokens can be lost (people would have to sign in again). A free service
-  also gets no choice of region.
-- Aiven switches a free service off when it is not used ([Aiven](https://aiven.io/free-valkey-database)). The
-  keep-alive request reaches Redis through the rate limiter, which counts as use. If the service is off, power it on in the
-  Aiven console.
-- Neon gives [1 GB of storage and 100 compute-hours a month](https://neon.com/pricing) and sleeps when idle, so the
-  first query after a quiet time is a little slower.
-- Upstash allows [500,000 commands a month](https://upstash.com/pricing/redis). After that the cache stops answering
-  and the API reads Postgres for every redirect.
-- Vercel Hobby is [for personal, non-commercial use only](https://vercel.com/docs/limits/fair-use-guidelines). Do not
-  load test it.
-- The free Render instance has 0.1 CPU and 512 MB of memory. The three processes use about 260 MB when idle.
-
-## Troubleshooting
-
-| Symptom | Try |
-|---|---|
-| `port is already allocated` or Vite says port 5173 is in use | Another Vite is running. Stop it, or stop the `frontend` container if you use the [developer setup](#developer-setup) |
-| The page loads but `/api/...` answers 502 | The API is not running. Check `docker compose ps` and `docker compose logs api` |
-| The page is blank right after `docker compose up` | The `frontend` container is still running `npm ci`. Watch `docker compose logs -f frontend` |
-| A Short Link made locally does not open on port 5173 | Locally it points at the API. Open `http://localhost:8000/api/v1/urls/<code>` |
-| Swagger UI answers 404 | `ENVIRONMENT` is not `local`. Production hides Swagger on purpose |
-| `Too many requests` (429) | You hit a rate limit. The `Retry-After` header says how many seconds to wait. The anonymous limit is 10 Short Links a minute |
-| Backend tests fail with a missing database | The test database is made only when the Postgres volume is first made. Run `docker compose down -v` once |
-| A task change has no effect | Celery does not reload. Run `docker compose restart worker beat` |
-| The live site is slow on the first request | The free API host was asleep. Wait about a minute |
-
-## Project layout
-
-```text
-backend/            FastAPI app (app/), Celery tasks, Alembic migrations, tests, Dockerfile
-frontend/           React app (src/), Playwright tests (e2e/), vercel.json
-docker/postgres/    Creates the test database the first time Postgres starts
-scripts/smoke.sh    Checks a running site through its public address
-.github/workflows/  Backend CI, frontend CI and the keep-alive
-.github/assets/     The diagrams in this README and in DESIGN.md (.excalidraw sources and .png)
-docker-compose.yml  The local stack
-render.yaml         The Render Blueprint for the free deploy
-DESIGN.md           How the system works and why
-```
-
-The backend code is grouped by layer inside `backend/app/`: `routers`, `services`, `models`, `schemas`, `dependencies`,
-`constants`, `exceptions`, `tasks` and `core`.
-
-## Credits
-
-Built with [FastAPI](https://fastapi.tiangolo.com/), [SQLAlchemy](https://www.sqlalchemy.org/),
-[Alembic](https://alembic.sqlalchemy.org/), [Celery](https://docs.celeryq.dev/), [React](https://react.dev/),
-[Vite](https://vite.dev/), [TanStack Router and Query](https://tanstack.com/), [Tailwind CSS](https://tailwindcss.com/),
-[shadcn/ui](https://ui.shadcn.com/) and [Phosphor Icons](https://phosphoricons.com/). The diagrams are drawn with
-[Excalidraw](https://excalidraw.com/).
+[DESIGN.md](DESIGN.md) explains the decisions behind this layout.
 
 ## License
 
