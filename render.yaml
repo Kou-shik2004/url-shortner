@@ -1,0 +1,41 @@
+# Render Blueprint for $0 hosting (ticket 13, ADR 0004 and 0007). The React app is on Vercel.
+# Steps to deploy are in README.md ("Deploy").
+#
+# ONE free web service runs the API, the Celery worker and Celery beat together
+# (backend/scripts/start.sh): a free Render service has no worker type. Postgres (Neon), the
+# general Redis (Aiven Valkey) and the cache Redis (Upstash) are made on their own sites and given
+# here as environment variables, because Render's free Postgres is deleted after 30 days and its
+# free Key Value loses its data when it restarts.
+
+services:
+  - type: web
+    name: shorty-api
+    plan: free
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    # FORWARDED_ALLOW_IPS stays unset: Uvicorn then trusts forwarded headers only from 127.0.0.1,
+    # never from Render's proxy, because the backend trusts X-Forwarded-For only with the Vercel
+    # secret (ADR 0004). The script listens on $PORT, which Render sets to 10000.
+    dockerCommand: bash scripts/start.sh
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production # hides /docs and /openapi.json
+      # Neon: the direct connection string (host without "-pooler"), as Neon shows it.
+      - key: DATABASE_URL
+        sync: false
+      # Aiven Valkey: the Service URI (rediss://...). Must never evict keys (ADR 0005).
+      - key: REDIS_URL
+        sync: false
+      # Upstash: the rediss:// URL of the cache database.
+      - key: LINKS_CACHE_REDIS_URL
+        sync: false
+      - key: AUTH_JWT_SECRET
+        generateValue: true
+      # The Vercel domain, no trailing slash: https://<your-project>.vercel.app
+      - key: LINKS_PUBLIC_BASE_URL
+        sync: false
+      # A long random value; the same value is set on Vercel as ORIGIN_SECRET.
+      - key: RATELIMIT_PROXY_SECRET
+        sync: false

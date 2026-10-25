@@ -27,11 +27,16 @@ class Config(BaseSettings):
         return self._database_url_for("postgresql+psycopg")
 
     def _database_url_for(self, drivername: str) -> str:
-        return (
-            make_url(str(self.DATABASE_URL))
-            .set(drivername=drivername)
-            .render_as_string(hide_password=False)
-        )
+        url = make_url(str(self.DATABASE_URL)).set(drivername=drivername)
+        if drivername == "postgresql+asyncpg":
+            # Hosts (Neon) give libpq options. asyncpg's connect() calls `sslmode` by the name
+            # `ssl`, and has no channel_binding option at all (it fails on both names).
+            query = dict(url.query)
+            if "sslmode" in query:
+                query["ssl"] = query.pop("sslmode")
+            query.pop("channel_binding", None)
+            url = url.set(query=query)
+        return url.render_as_string(hide_password=False)
 
 
 class AuthConfig(BaseSettings):

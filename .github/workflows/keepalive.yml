@@ -1,0 +1,27 @@
+# Keeps the free Render API awake (ticket 13, ADR 0007). Render stops a free web service after 15
+# minutes without a request, and the next Short Link then waits about a minute. A request every
+# 10 minutes through the public address (Vercel -> Render) prevents that, and it touches the
+# general Redis (the rate limiter), which Aiven switches off when it is not used.
+#
+# Set once: Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL, for example
+# https://<your-project>.vercel.app (no trailing slash).
+#
+# Limits of GitHub's scheduler: runs can be late or skipped when GitHub is busy, and in a public
+# repository GitHub turns scheduled workflows off after 60 days without repository activity
+# (a push, or the "Enable workflow" button in the Actions tab, turns them on again).
+name: keepalive
+
+on:
+  schedule:
+    # Every 10 minutes, at minutes that are not the start of the hour (GitHub's busiest time).
+    - cron: "7,17,27,37,47,57 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      # 120 s: a sleeping API takes about a minute to wake. --fail makes a 4xx or 5xx a red run.
+      - run: curl --fail --silent --show-error --max-time 120 "${{ vars.SITE_URL }}/api/v1/health"
